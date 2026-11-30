@@ -1,13 +1,12 @@
 from sqlalchemy.orm import Session
-from app.purchasing.request_for_quotation import repository
+from app.purchasing.quotations.request_for_quotation import repository
 from fastapi import HTTPException, status
-from app.purchasing.request_for_quotation.schemas import QuotationCreate, QuotationUpdate, QuotationSupplierCreate, SupplierReplyCreate
+from app.purchasing.quotations.request_for_quotation.schemas import QuotationCreate, QuotationUpdate
 from datetime import datetime, timezone
 from app.inventory.items import repository as ItemRepository
 from app.systemadministration.uom import repository as UOMRepository
 from app.systemadministration.suppliers import repository as SupplierRepository
-from app.purchasing.request_for_quotation.enums import ResponseStatus, Status
-from app.purchasing.request_for_quotation.models import RequestForQuotationSupplier
+from app.purchasing.quotations.request_for_quotation.enums import ResponseStatus, Status
 
 def get_request_quotations(db: Session):
     quotations = repository.get_request_quotations(db)
@@ -153,7 +152,7 @@ def update_request_quotation(db: Session, request_id: int, update_quotation: Quo
         prepared_lines = []
         for line in update_quotation.lines:
             if line.item_id is None or line.quantity is None or line.uom_id or line.required_by_date:
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, detail = "Item, quantity, uom, and required_by_date are required")
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item, quantity, uom, and required_by_date are required")
             req_date = line.required_by_date if line.required_by_date else update_quotation.required_by_date
             if line.quantity <= 0:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Quantity must be greater than zero")
@@ -180,40 +179,3 @@ def update_request_quotation(db: Session, request_id: int, update_quotation: Quo
                 }
             )
     return repository.update_request_quotation(db, quotation, prepared_lines)
-
-def supplier_reply_for_request_quotation(db: Session, request_id: int, supplier_id: int, new_reply: SupplierReplyCreate):
-    quotation = repository.get_request_quotation_by_id(db, request_id)
-    if quotation is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Request Quotation ID is not found")
-
-    if quotation.status == Status.DRAFT.value:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="Request Quotation must be sent before sending a supplier reply")
-
-    rfq_supplier = None
-    for row in quotation.rfq_supplier:
-        if row.supplier_id == supplier_id:
-            rfq_supplier = row
-            break
-
-    if rfq_supplier is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Supplier is not invited to this Request Quotation")
-
-    rfq_supplier.remarks = new_reply.remarks
-    rfq_supplier.response_status = (ResponseStatus.DECLINED.value if new_reply.declined else ResponseStatus.RESPONDED.value)
-
-    total_suppliers = len(quotation.rfq_supplier)
-    responded_suppliers = 0
-    for supp in quotation.rfq_supplier:
-        if supp.response_status in (ResponseStatus.RESPONDED.value, ResponseStatus.DECLINED.value):
-            responded_suppliers += 1
-
-        if total_suppliers > 0 and responded_suppliers == total_suppliers:
-            quotation.status = Status.QUOTED.value
-        elif total_suppliers > 0 and responded_suppliers < total_suppliers:
-            quotation.status = Status.PARTIAL.value
-        else:
-            pass
-
-    db.commit()
-    db.refresh(quotation)
-    return quotation
