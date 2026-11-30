@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from app.purchasing.request_for_quotation import service
-from app.purchasing.request_for_quotation.schemas import QuotationResponse, QuotationCreate, QuotationUpdate, SupplierReplyCreate
+from app.purchasing.quotations.request_for_quotation import service
+from app.purchasing.quotations.request_for_quotation.schemas import QuotationResponse, QuotationCreate, QuotationUpdate
 from typing import List
 from database.database import get_db
 
@@ -30,7 +30,3 @@ def cancel_request_quotation(quotation_id: int, db: Session = Depends(get_db)):
 @router.patch("/requestquotations/update/{quotation_id}", response_model = QuotationResponse, tags = ["Request For Quotation"])
 def update_request_quotation(quotation_id: int, update_quotation: QuotationUpdate, db: Session = Depends(get_db)):
     return service.update_request_quotation(db, quotation_id, update_quotation)
-
-@router.patch("/requestquotations/{quotation_id}/reply/{supplier_id}", response_model = QuotationResponse, tags = ["Request For Quotation"])
-def supplier_reply_for_request_quotation(quotation_id: int, supplier_id: int, reply: SupplierReplyCreate, db: Session = Depends(get_db)):
-    return service.supplier_reply_for_request_quotation(db, quotation_id, supplier_id, reply)

@@ -2,7 +2,7 @@ from database.database import Base
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import ForeignKey, DateTime, Text, String
 from datetime import datetime, timezone
-from app.purchasing.request_for_quotation.enums import Status, ResponseStatus
+from app.purchasing.quotations.request_for_quotation.enums import Status, ResponseStatus
 from typing import List
 
 class RequestForQuotation(Base):
@@ -42,7 +42,6 @@ class RequestForQuotationSupplier(Base):
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default = None, nullable=True)
     response_status: Mapped[ResponseStatus] = mapped_column(String(50), default = ResponseStatus.PENDING.value, nullable=False)
     remarks: Mapped[str] = mapped_column(Text, nullable=True)
-    declined: Mapped[bool] = mapped_column(default = False, nullable=False)
 
     supplier_quotation: Mapped["RequestForQuotation"] = relationship("RequestForQuotation", back_populates="rfq_supplier")
     supplier: Mapped["Supplier"] = relationship("Supplier") #type: ignore

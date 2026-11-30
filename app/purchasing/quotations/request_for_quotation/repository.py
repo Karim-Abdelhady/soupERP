@@ -1,7 +1,6 @@
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select
-from app.purchasing.request_for_quotation.schemas import QuotationCreate, QuotationUpdate
-from app.purchasing.request_for_quotation.models import RequestForQuotation, RequestForQuotationLine, RequestForQuotationSupplier
+from app.purchasing.quotations.request_for_quotation.models import RequestForQuotation, RequestForQuotationLine, RequestForQuotationSupplier
 
 def get_request_quotations(db:Session):
     statement = (

@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 from datetime import datetime
-from app.purchasing.request_for_quotation.enums import Status, ResponseStatus
+from app.purchasing.quotations.request_for_quotation.enums import Status, ResponseStatus
 from typing import List
 
 class QuotationLineResponse(BaseModel):
@@ -70,7 +70,3 @@ class QuotationUpdate(BaseModel):
     remarks: str | None = None
 
     lines: List[QuotationLineUpdate] | None = None
-
-class SupplierReplyCreate(BaseModel):
-    remarks: str
-    declined: bool = False
