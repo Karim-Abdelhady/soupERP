@@ -85,7 +85,7 @@ def create_supplier_quotation(db: Session, new_quotation: HeaderCreate):
         if line.quantity <= 0:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Quantity must be greater than Zero")
 
-        if line.conversion_factor < Decimal("0"):
+        if line.conversion_factor <= Decimal("0"):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Conversion Factor can not be negative")
 
         if line.unit_price < Decimal("0"):
