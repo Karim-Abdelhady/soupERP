@@ -25,6 +25,14 @@ def get_purchase_order_by_document_number(db: Session, document_number: str):
     )
     return db.scalar(statement)
 
+def get_purchase_order_line_by_id(db: Session, line_id: int) -> PurchaseOrderLine | None:
+    statement = (
+        db.query(PurchaseOrderLine)
+        .filter(PurchaseOrderLine.id == line_id)
+        .first()
+    )
+    return statement
+
 def get_purchase_orders_by_item_id(db: Session, item_id: int):
     statement = (
         select(PurchaseOrder)
