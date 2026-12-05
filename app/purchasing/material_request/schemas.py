@@ -12,6 +12,7 @@ class RequestLineResponse(BaseModel):
     conversion_factor: Decimal
     stock_quantity: Decimal
     available_quantity: int
+    ordered_qty: Decimal
     warehouse_id: int | None = None
     required_by_date: datetime
     description: str | None = None

@@ -3,7 +3,7 @@ from enum import Enum
 class Status(str, Enum):
     DRAFT = "draft"
     SUBMITTED = "submitted"
-    PARTIAL = "partially ordered"
+    PARTIALLY_ORDERED = "partially ordered"
     ORDERED = "ordered"
     REJECTED = "rejected"
     EXPIRED = "expired"

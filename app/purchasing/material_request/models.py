@@ -33,6 +33,7 @@ class MaterialRequestLine(Base):
     conversion_factor: Mapped[Decimal] = mapped_column(Numeric(18,8), nullable=False)
     stock_quantity: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
     available_quantity: Mapped[int] = mapped_column(default = 0, nullable=False)
+    ordered_qty: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0.00"), nullable=False)
     warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), nullable=True)
     required_by_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)

@@ -3,7 +3,8 @@ from enum import Enum
 class Status(str, Enum):
     DRAFT = "draft"
     SUBMIT = "submitted"
-    ORDER = "ordered"
+    ORDERED = "ordered"
+    PARTIALLY_ORDERED = "partial ordered"
     CANCEL = "cancelled"
 
 class MaterialRequestType(str, Enum):

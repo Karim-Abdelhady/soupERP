@@ -43,6 +43,7 @@ class SupplierQuotationLine(Base):
     conversion_factor: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
     stock_quantity: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
+    ordered_qty: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0.00"), nullable=False)
     discount_percentage: Mapped[Decimal] = mapped_column(Numeric(5,2), nullable=True)
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=True)
     tax_amount: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
