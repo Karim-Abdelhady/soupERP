@@ -14,6 +14,7 @@ class LineResponse(BaseModel):
     conversion_factor: Decimal
     stock_quantity: Decimal
     unit_price: Decimal
+    ordered_qty: Decimal
     discount_percentage: Decimal | None = None
     discount_amount: Decimal | None = None
     tax_amount: Decimal

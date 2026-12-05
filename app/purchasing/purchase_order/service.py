@@ -13,6 +13,8 @@ from decimal import Decimal
 from app.inventory.items import repository as ItemRepository
 from app.systemadministration.uom import repository as UOMRepository
 from app.inventory.warehouses import repository as warehouseRepository
+from app.purchasing.material_request.enums import Status as mrStatus
+from app.purchasing.quotations.supplier_quotation.enums import Status as sqStatus
 
 def get_purchase_orders(db: Session):
     orders = repository.get_purchase_orders(db)
@@ -49,6 +51,7 @@ def create_purchase_order(db: Session, new_order: HeaderCreate):
 
     supplier_quotation = None
     if new_order.supplier_quotation_id is not None:
+        supplier_quotation = suppQuotationRepository.get_supplier_quotation_by_id(db, new_order.supplier_quotation_id)
         if supplier_quotation is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Supplier Quotation ID is not found")
         if supplier_quotation.supplier_id != new_order.supplier_id:
@@ -56,6 +59,7 @@ def create_purchase_order(db: Session, new_order: HeaderCreate):
 
     material_request = None
     if new_order.material_request_id is not None:
+        material_request = materialRepository.get_material_request_by_id(db, new_order.material_request_id)
         if material_request is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Material Request ID is not found")
         
@@ -147,7 +151,7 @@ def create_purchase_order(db: Session, new_order: HeaderCreate):
             dsc_amount = line.discount_amount
             dsc_percentage = (dsc_amount/gross_amount) * Decimal("100") if gross_amount > Decimal("0") else Decimal("0.00")
 
-        stock_qty = line.unit_price * line.conversion_factor
+        stock_qty = Decimal(line.quantity) * line.conversion_factor
         net_amount = gross_amount - dsc_amount
         tax_amount = net_amount * (new_order.tax_rate/Decimal("100"))
         line_total = net_amount + tax_amount
@@ -208,10 +212,72 @@ def submit_purchase_order(db: Session, order_id: int):
     if order.status != Status.DRAFT.value:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Only draft purchase orders can be submitted")
 
+    material_request = None
+    if order.material_request_id is not None:
+        material_request = materialRepository.get_material_request_by_id(db, order.material_request_id)
+        if material_request is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Material Request ID is not found")
+
+    supplier_quotation = None
+    if order.supplier_quotation_id is not None:
+        supplier_quotation = suppQuotationRepository.get_supplier_quotation_by_id(db, order.supplier_quotation_id)
+        if supplier_quotation is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Supplier Quotation ID is not found")
+
+    if supplier_quotation is not None:
+        sq_lines_by_id = {sq_line.id: sq_line for sq_line in supplier_quotation.lines}
+        sq_lines_by_item = {sq_line.item_id: sq_line for sq_line in supplier_quotation.lines}
+
+        for po_line in order.lines:
+            matched_sq_line = (
+                sq_lines_by_id.get(getattr(po_line, "supplier_quotation_line_id", None))
+                or sq_lines_by_id.get(getattr(po_line, "supplier_quotation_lines_id", None))
+                or sq_lines_by_item.get(po_line.item_id)
+            )
+            if matched_sq_line is not None:
+                current_ordered = Decimal(getattr(matched_sq_line, "ordered_qty", None) or Decimal("0.00"))
+                matched_sq_line.ordered_qty = current_ordered + Decimal(po_line.quantity)
+
+        all_ordered = len(supplier_quotation.lines) > 0
+        for sq_line in supplier_quotation.lines:
+            ordered_qty = Decimal(getattr(sq_line, "ordered_qty", None) or Decimal("0.00"))
+            if ordered_qty < Decimal(sq_line.quantity):
+                all_ordered = False
+                break
+
+        supplier_quotation.status = (sqStatus.ORDERED.value if all_ordered else sqStatus.PARTIALLY_ORDERED.value)
+
+    if material_request is not None:
+        mr_lines_by_id = {mr_line.id: mr_line for mr_line in material_request.lines}
+        mr_lines_by_item = {mr_line.item_id: mr_line for mr_line in material_request.lines}
+
+        for po_line in order.lines:
+            matched_mr_line = (
+                mr_lines_by_id.get(getattr(po_line, "material_request_line_id", None))
+                or mr_lines_by_id.get(getattr(po_line, "material_request_lines_id", None))
+                or mr_lines_by_item.get(po_line.item_id)
+            )
+            if matched_mr_line is not None:
+                current_ordered = Decimal(getattr(matched_mr_line, "ordered_qty", None) or Decimal("0.00"))
+                matched_mr_line.ordered_qty = current_ordered + Decimal(po_line.quantity)
+
+        all_ordered = len(material_request.lines) > 0
+        for mr_line in material_request.lines:
+            ordered_qty = Decimal(getattr(mr_line, "ordered_qty", None) or Decimal("0.00"))
+            if ordered_qty < Decimal(mr_line.quantity):
+                all_ordered = False
+                break
+
+        material_request.status = (mrStatus.ORDERED.value if all_ordered else mrStatus.PARTIALLY_ORDERED.value)
+
     order.status = Status.OPEN.value
 
     db.commit()
     db.refresh(order)
+    if supplier_quotation is not None:
+        db.refresh(supplier_quotation)
+    if material_request is not None:
+        db.refresh(material_request)
     return order
 
 def cancel_purchase_order(db: Session, order_id: int):
