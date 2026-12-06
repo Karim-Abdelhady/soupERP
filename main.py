@@ -24,6 +24,8 @@ from app.purchasing.quotations.request_for_quotation.router import router as Req
 from app.purchasing.quotations.supplier_quotation.router import router as SupplierQuotationRouter
 from app.purchasing.purchase_order.router import router as PurchaseOrderRouter
 from app.purchasing.purchase_receipt.router import router as PurchaseReceiptRouter
+from app.purchasing.purchase_invoice.router import router as PurchaseInvoiceRouter
+
 
 Base.metadata.create_all(bind=engine)
 app=FastAPI()
@@ -52,3 +54,4 @@ app.include_router(RequestForQuotationRouter)
 app.include_router(SupplierQuotationRouter)
 app.include_router(PurchaseOrderRouter)
 app.include_router(PurchaseReceiptRouter)
+app.include_router(PurchaseInvoiceRouter)

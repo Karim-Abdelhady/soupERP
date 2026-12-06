@@ -17,6 +17,14 @@ def get_purchase_receipt_by_id(db: Session, receipt_id: int):
     )
     return db.scalar(statement)
 
+def get_purchase_receipt_line_by_id(db: Session, line_id: int) -> PurchaseReceiptLine | None:
+    statement = (
+        db.query(PurchaseReceiptLine)
+        .filter(PurchaseReceiptLine.id == line_id)
+        .first()
+    )
+    return statement
+
 def get_purchase_receipts_by_item_id(db: Session, item_id: int):
     statement = (
         select(PurchaseReceipt)
