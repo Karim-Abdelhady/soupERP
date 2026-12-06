@@ -36,6 +36,7 @@ class PurchaseReceiptLine(Base):
     accepted_quantity: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
     stock_quantity: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=True)
+    invoiced_qty: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=True)
     batch_id: Mapped[int] = mapped_column(ForeignKey("itembatches.id"), nullable=True)
     serial_id: Mapped[int] = mapped_column(ForeignKey("serialnumbers.id"), nullable=True)
 
