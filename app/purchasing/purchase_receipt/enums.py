@@ -5,5 +5,6 @@ class Status(str, Enum):
     TO_BILL = "to bill"
     PARTIALLY_BILLED = "partially billed"
     BILLED = "billed"
-    RETURN = "returned"
+    RETURNED = "returned"
+    PARTIALLY_RETURNED = "partially returned"
     CANCELLED = "cancelled"
