@@ -45,7 +45,6 @@ class HeaderResponse(BaseModel):
     lines: List[LineResponse] = []
 
 class LineCreate(BaseModel):
-    purchase_invoice_id: int
     purchase_order_line_id: int | None = None
     purchase_receipt_line_id: int | None = None
     item_id: int

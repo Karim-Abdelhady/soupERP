@@ -10,11 +10,11 @@ from app.purchasing.purchase_receipt import repository as prRepository
 from app.systemadministration.currencies import repository as currRepository
 from app.inventory.items import repository as itemRepository
 from app.systemadministration.uom import repository as uomRepository
-from app.purchasing.purchase_invoice.models import PurchaseInvoice
 from app.purchasing.payment_terms import repository as ptRepository
 from decimal import Decimal
 from app.purchasing.purchase_order.enums import Status as poStatus
 from app.purchasing.purchase_receipt.enums import Status as prStatus
+from app.purchasing.supplier_item import repository as siRepository
 
 
 def get_purchase_invoices(db: Session):
@@ -276,6 +276,9 @@ def submit_purchase_invoice(db: Session, invoice_id: int):
         if po_line is not None and pr_line is not None:
             if Decimal(po_line.unit_price) != Decimal(pr_line.unit_price):
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Order unit price does not match purchase receipt unit price")
+        supp_item = siRepository.get_supplier_item_by_supplier_and_item(db, supplier_id=invoice.supplier_id, item_id = line.item_id)
+        if supp_item is not None:
+            supp_item.last_purchase_price = Decimal(str(price))
 
     if invoice.purchase_order_id is not None:
         touched_po_ids.add(invoice.purchase_order_id)
