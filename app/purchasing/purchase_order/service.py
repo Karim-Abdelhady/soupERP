@@ -15,6 +15,7 @@ from app.systemadministration.uom import repository as UOMRepository
 from app.inventory.warehouses import repository as warehouseRepository
 from app.purchasing.material_request.enums import Status as mrStatus
 from app.purchasing.quotations.supplier_quotation.enums import Status as sqStatus
+from app.purchasing.supplier_item import repository as siRepository
 
 def get_purchase_orders(db: Session):
     orders = repository.get_purchase_orders(db)
@@ -113,6 +114,11 @@ def create_purchase_order(db: Session, new_order: HeaderCreate):
 
         if line.quantity <= 0:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Quantity can not be zero or negative")
+
+        supp_item = siRepository.get_supplier_item_by_supplier_and_item(db, supplier_id=new_order.supplier_id, item_id=line.item_id)
+        if supp_item is not None and supp_item.minimum_order_qty is not None:
+            if Decimal(str(line.quantity)) < Decimal(str(supp_item.minimum_order_qty)):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Quantity for item is less than supplier minimum order quantity")
 
         if line.conversion_factor <= Decimal("0"):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Conversion Factor can not be negative")
@@ -270,6 +276,10 @@ def submit_purchase_order(db: Session, order_id: int):
 
         material_request.status = (mrStatus.ORDERED.value if all_ordered else mrStatus.PARTIALLY_ORDERED.value)
 
+    for po_line in order.lines:
+        supp_item = siRepository.get_supplier_item_by_supplier_and_item(db, supplier_id=order.supplier_id, item_id = po_line.item_id)
+        if supp_item is not None:
+            supp_item.last_purchase_price = Decimal(str(po_line.unit_price))
     order.status = Status.OPEN.value
 
     db.commit()
