@@ -8,7 +8,7 @@ class PaymentTerm(Base):
     __tablename__ = "paymentterms"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, unique = True, nullable=False)
     due_days: Mapped[int] = mapped_column(default = 0, nullable=False)
     is_active: Mapped[bool] = mapped_column(default = True, nullable=False)
 

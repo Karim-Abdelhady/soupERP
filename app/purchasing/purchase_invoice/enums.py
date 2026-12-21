@@ -7,3 +7,11 @@ class Status(str, Enum):
     PAID = "paid"
     OVERDUE = "overdue"
     CANCELLED = "cancelled"
+
+class has_price_discrepancy(str, Enum):
+    NONE = "none"
+    FLAGGED = "flagged"
+
+class has_quantity_discrepancy(str, Enum):
+    NONE = "none"
+    FLAGGED = "flagged"

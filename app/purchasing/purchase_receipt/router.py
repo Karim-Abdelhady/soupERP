@@ -44,5 +44,5 @@ def cancel_purchase_receipt(receipt_id: int, db: Session = Depends(get_db)):
     return service.cancel_purchase_receipt(db, receipt_id)
 
 @router.patch("/purchasereceipts/draft/{receipt_id}", response_model= HeaderResponse, tags = ["Purchase Receipts"])
-def update_purchase_receipt(receipt_id: int, db: Session = Depends(get_db)):
-    return service.update_purchase_receipt(db, receipt_id)
+def update_purchase_receipt(receipt_id: int, update_receipt: HeaderUpdate, db: Session = Depends(get_db)):
+    return service.update_purchase_receipt(db, receipt_id, update_receipt)

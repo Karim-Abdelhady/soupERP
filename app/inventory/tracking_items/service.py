@@ -68,13 +68,16 @@ def create_batch_number(db: Session, new_batch: BatchCreate):
     if item.has_expiry_date and not new_batch.expiry_date:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item ID must have has_expiry_Date enabled")
 
-    if new_batch.expiry_date:
-        current_date = datetime.now(timezone.utc).date()
-        if new_batch.expiry_date < current_date:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Provided date is already expired")
-        if getattr(new_batch, "manufacture_date", None) and new_batch.expiry_date < new_batch.manufacture_date:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Expiry date is before manufacture date")
-        
+    current_date = datetime.now(timezone.utc).date()
+    if new_batch.expiry_date is not None:
+        expiry_date = new_batch.expiry_date.date() if isinstance(new_batch.expiry_date, datetime) else new_batch.expiry_date
+        if expiry_date < current_date:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Expiry date cannot be in the past")
+
+    if new_batch.manufacture_date is not None:
+        manufacture_date = new_batch.manufacture_date.date() if isinstance(new_batch.manufacture_date, datetime) else new_batch.manufacture_date
+        if manufacture_date > expiry_date:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Manufacture date cannot be after expiry date")
     new_data = new_batch.model_dump(exclude_unset=True)
     new_data["status"] = BatchStatus.ACTIVE
     new_data["item_id"] = new_batch.item_id

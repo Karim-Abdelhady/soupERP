@@ -10,6 +10,10 @@ def get_payment_term_by_id(db: Session, term_id: int):
     statement = select(PaymentTerm).where(PaymentTerm.id == term_id)
     return db.scalar(statement)
 
+def get_payment_term_by_name(db: Session, name: str):
+    statement = select(PaymentTerm).where(PaymentTerm.name == name)
+    return db.scalar(statement)
+
 def create_payment_term(db: Session, new_term: PaymentTerm):
     new_data = PaymentTerm(**new_term)
     db.add(new_data)

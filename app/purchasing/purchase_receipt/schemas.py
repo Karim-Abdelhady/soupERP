@@ -15,6 +15,8 @@ class LineResponse(BaseModel):
     received_quantity: Decimal
     rejected_quantity: Decimal
     accepted_quantity: Decimal
+    invoiced_qty: Decimal | None = None
+    returned_qty: Decimal | None = None
     stock_quantity: Decimal
     unit_price: Decimal | None = None
     batch_id: int | None = None
@@ -73,4 +75,4 @@ class HeaderUpdate(BaseModel):
     receipt_date: datetime | None = None
     set_warehouse_id: int | None = None
     remarks: str | None = None
-    lines: List[LineCreate] | None = None
+    lines: List[LineUpdate] | None = None

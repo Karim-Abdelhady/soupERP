@@ -20,10 +20,7 @@ class LineResponse(BaseModel):
     line_total: Decimal
     warehouse_id: int
     expected_delivery_date: datetime | None = None
-    received_qty: Decimal
-    invoiced_qty: Decimal
-    cancelled_qty: Decimal
-
+    received_qty: Decimal | None = None
     class Config:
         from_attributes = True
 
@@ -41,6 +38,7 @@ class HeaderResponse(BaseModel):
     shipping_address: str
     status: Status
     tax_rate: Decimal
+    freight_charge: Decimal
     subtotal_amount: Decimal
     total_tax_amount: Decimal
     grand_total: Decimal
@@ -74,6 +72,7 @@ class HeaderCreate(BaseModel):
     billing_address: str
     shipping_address: str
     tax_rate: Decimal
+    freight_charge: Decimal
     remarks: str | None = None
     lines: List[LineCreate]
 
@@ -90,7 +89,6 @@ class LineUpdate(BaseModel):
     expected_delivery_date: datetime | None = None
 
 class HeaderUpdate(BaseModel):
-    document_number: str | None = None
     supplier_id: int | None = None
     supplier_quotation_id: int | None = None
     material_request_id: int | None = None
@@ -101,6 +99,7 @@ class HeaderUpdate(BaseModel):
     billing_address: str | None = None
     shipping_address: str | None = None
     tax_rate: Decimal | None = None
+    freight_charge: Decimal | None = None
     remarks: str | None = None
     lines: List[LineUpdate] | None = None
     

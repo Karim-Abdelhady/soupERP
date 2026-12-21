@@ -31,6 +31,9 @@ def get_payment_terms_template_by_id(db: Session, template_id: int):
     return template
 
 def create_payment_term(db: Session, new_term: PaymentTermCreate):
+    term = repository.get_payment_term_by_name(db, new_term.name)
+    if term is not None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Payment Term name already exists")
     if new_term.due_days < 0:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Due Days can not be negative")
     new_data = new_term.model_dump(exclude_unset=True)
@@ -138,7 +141,7 @@ def update_payment_term_template(db: Session, template_id: int, update_template:
         for line_data in validated_lines:
             template.lines.append(PaymentTermsTemplateLine(**line_data))
 
-    return repository.update_payment_term_template(db, template)
+    return repository.update_payment_term_template(db, template, new_lines_data)
 
 def activate_payment_term(db: Session, term_id: int, activate: Activation):
     term = repository.get_payment_term_by_id(db, term_id)

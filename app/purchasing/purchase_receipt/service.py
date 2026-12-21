@@ -12,7 +12,8 @@ from decimal import Decimal
 from app.purchasing.purchase_receipt.enums import Status
 from app.purchasing.purchase_order.enums import Status as poStatus
 from app.inventory.stock.stock_ledger.schemas import StockLedgerCreate
-from app.inventory.stock.stock_ledger import repository as SLRepository
+from app.inventory.stock.stock_ledger import service as SLService
+from app.inventory.tracking_items.enums import SerialStatus, BatchStatus
 
 def get_purchase_receipts(db: Session):
     receipts = repository.get_purchase_receipts(db)
@@ -74,8 +75,8 @@ def create_purchase_receipt(db: Session, new_receipt: HeaderCreate):
 
     if not new_receipt.lines:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Receipt must have at least one line")
-    
 
+    seen_serial_ids: set[int] = set()
     prepared_lines: list[dict] = []
     for line in new_receipt.lines:
         item = ItemRepository.get_item_by_id(db, line.item_id)
@@ -104,12 +105,30 @@ def create_purchase_receipt(db: Session, new_receipt: HeaderCreate):
             batch = TrackRepository.get_batch_number_by_id(db, line.batch_id)
             if batch is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Batch ID is not found")
+            if batch.expiry_date is not None:
+                expiry_date = batch.expiry_date.date() if isinstance(batch.expiry_date, datetime) else batch.expiry_date
+                if expiry_date < current_date:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Batch ID is expired") 
+            if batch.item_id != line.item_id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item ID does not have a batch with that ID")
 
         if line.serial_id is not None:
             serial = TrackRepository.get_serial_number_by_id(db, line.serial_id)
             if serial is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Serial ID is not found")
+            if serial.item_id != line.item_id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item ID does not have a serial with that ID")
+            if serial.batch_id != line.batch_id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Serial ID does not belong to Batch ID")
+            if line.received_quantity != Decimal("1"):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Quantity has to be only 1 since its a serialized item")
+            if line.serial_id in seen_serial_ids:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Duplicate serial ID is not allowed")
+            seen_serial_ids.add(line.serial_id)
 
+        if new_receipt.purchase_order_id is not None and line.purchase_order_lines_id is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Order ID cannot be implemented when Purchase Order Line ID is missing")
+        
         po_line = None
         if line.purchase_order_lines_id is not None:
             po_line = PurchaseOrderRepository.get_purchase_order_line_by_id(db, line.purchase_order_lines_id)
@@ -117,6 +136,12 @@ def create_purchase_receipt(db: Session, new_receipt: HeaderCreate):
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Purchase Order Line is not found")
             if new_receipt.purchase_order_id is not None and po_line.purchase_order_id != new_receipt.purchase_order_id:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, detail = "Purchase Order Line does not belong to the selected Purchase Order")
+            if new_receipt.purchase_order_id is None and line.purchase_order_lines_id is not None:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Header does not have a linked purchase order ")
+            if line.item_id != po_line.item_id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Order Line item ID is different than the Purchase Receipt Line item ID ")
+            if line.received_quantity > po_line.quantity:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Receipt Line received quantity is more than the Purchase Order Line quantity")
 
         if line.received_quantity <= Decimal("0"):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Received quantity can not be negative or zero")
@@ -190,7 +215,17 @@ def submit_purhase_receipt(db: Session, receipt_id: int):
         all_received = len(purchase_order.lines) > 0 and all(Decimal(po_line.received_qty or Decimal("0.00")) >= Decimal(po_line.quantity)for po_line in purchase_order.lines)
         purchase_order.status = poStatus.RECEIVED.value if all_received else poStatus.PARTIAL_RECEIVED.value
 
+
     for line in purchase_receipt.lines:
+
+        if line.serial_id is not None:
+            serial_id = TrackRepository.get_serial_number_by_id(db, line.serial_id)
+            serial_id.status = SerialStatus.INSTOCK.value
+
+        if line.batch_id is not None:
+            batch_id = TrackRepository.get_batch_number_by_id(db, line.batch_id)
+            batch_id.status = BatchStatus.ISSUED.value
+
         if Decimal(line.stock_quantity) > Decimal("0"):
             ledger_entry = StockLedgerCreate(
                 item_id=line.item_id,
@@ -204,7 +239,7 @@ def submit_purhase_receipt(db: Session, receipt_id: int):
                 voucher_id=str(purchase_receipt.id),
                 voucher_line_id=str(line.id),
             )
-            SLRepository.create_stock_ledger(db, ledger_entry.model_dump())
+            SLService.create_stock_ledger_entry(db, ledger_entry)
 
     purchase_receipt.status = Status.TO_BILL.value
 
@@ -283,7 +318,7 @@ def cancel_purchase_receipt(db: Session, receipt_id: int):
                 voucher_id=str(purchase_receipt.id),
                 voucher_line_id=str(line.id),
             )
-            SLRepository.create_stock_ledger_entry(db, reversal_entry)
+            SLService.create_stock_ledger_entry(db, reversal_entry)
 
     purchase_receipt.status = Status.CANCELLED.value
 
@@ -302,25 +337,27 @@ def update_purchase_receipt(db: Session, receipt_id: int, update_receipt: Header
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Only draft purchase receipts can be edited")
 
     update_data = update_receipt.model_dump(exclude_unset=True)
-    new_lines = update_receipt.pop("lines", None)
+    new_lines = update_data.pop("lines", None)
 
     for key, value in update_data.items():
         setattr(receipt, key, value)
     
     current_date = datetime.now(timezone.utc).date()
-    if update_receipt.receipt_date.date() < current_date:
+    if receipt.receipt_date is not None:
+        receipt_date = receipt.receipt_date.date() if isinstance(receipt.receipt_date, datetime) else receipt.receipt_date
+    if receipt_date < current_date:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Receipt date can not be in the past")
 
-    if update_receipt.set_warehouse_id is not None:
-        header_warehouse = WarehouseRepository.get_warehouse_by_id(db, update_receipt.set_warehouse_id)
+    if receipt.set_warehouse_id is not None:
+        header_warehouse = WarehouseRepository.get_warehouse_by_id(db, receipt.set_warehouse_id)
         if header_warehouse is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Warehouse ID is not found")
         if not header_warehouse.is_active:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Warehouse ID is inactive")
 
     purchase_order = None
-    if update_receipt.purchase_order_id is not None:
-        purchase_order = PurchaseOrderRepository.get_purchase_order_by_id(db, update_receipt.purchase_order_id)
+    if receipt.purchase_order_id is not None:
+        purchase_order = PurchaseOrderRepository.get_purchase_order_by_id(db, receipt.purchase_order_id)
         if purchase_order is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Purchase Order ID is not found")
 
@@ -330,6 +367,9 @@ def update_purchase_receipt(db: Session, receipt_id: int, update_receipt: Header
         if not new_lines:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Receipt must at least have one line")
 
+        seen_serial_ids: set[int] = set()
+        prepared_lines = []
+
         for line in update_receipt.lines:
             if (
                 line.item_id is None
@@ -337,7 +377,6 @@ def update_purchase_receipt(db: Session, receipt_id: int, update_receipt: Header
                 or line.conversion_factor is None
                 or line.rejected_quantity is None
                 or line.received_quantity is None
-                or line.warehouse_id is None
             ):
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Missing fields are required")
 
@@ -347,7 +386,7 @@ def update_purchase_receipt(db: Session, receipt_id: int, update_receipt: Header
             if not item.is_active:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item ID is inactive")
 
-            warehouse_id = line.warehouse_id if line.warehouse_id is not None else update_receipt.set_warehouse_id
+            warehouse_id = line.warehouse_id if line.warehouse_id is not None else receipt.set_warehouse_id
             if warehouse_id is None:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Warehouse ID is required")
             
@@ -367,19 +406,44 @@ def update_purchase_receipt(db: Session, receipt_id: int, update_receipt: Header
                 batch = TrackRepository.get_batch_number_by_id(db, line.batch_id)
                 if batch is None:
                     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Batch ID is not found")
+                if batch.expiry_date is not None:
+                    expiry_date = batch.expiry_date.date() if isinstance(batch.expiry_date, datetime) else batch.expiry_date
+                    if expiry_date < current_date:
+                        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Batch ID is expired")
+                if batch.item_id != line.item_id:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item ID does not have a batch with that ID")
 
             if line.serial_id is not None:
                 serial = TrackRepository.get_serial_number_by_id(db, line.serial_id)
                 if serial is None:
                     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Serial ID is not found")
+                if serial.item_id != line.item_id:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item ID does not have a serial with that ID")
+                if serial.batch_id != line.batch_id:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Serial ID does not belong to Batch ID")
+                if Decimal(line.received_quantity) != Decimal("1"):
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Quantity has to be only 1 since its a serialized item")
+                if line.serial_id in seen_serial_ids:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Duplicate Serial ID is not allowed")
+                seen_serial_ids.add(line.serial_id)
+
+            if receipt.purchase_order_id is not None and line.purchase_order_lines_id is None:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Order ID cannot be implemented when Purchase Order Line ID is missing")
 
             po_line = None
             if line.purchase_order_lines_id is not None:
                 po_line = PurchaseOrderRepository.get_purchase_order_line_by_id(db, line.purchase_order_lines_id)
                 if po_line is None:
                     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Purchase Order Line is not found")
-                if update_receipt.purchase_order_id is not None and po_line.purchase_order_id != update_receipt.purchase_order_id:
-                    raise HTTPException(status.HTTP_400_BAD_REQUEST, detail = "Purchase Order Line does not belong to the selected Purchase Order")
+                if receipt.purchase_order_id is not None and po_line.purchase_order_id != receipt.purchase_order_id:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Order Line does not belong to the selected Purchase Order")
+                if receipt.purchase_order_id is None:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Header does not have a linked purchase order")
+                if line.item_id != po_line.item_id:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Order Line ID is different from the Purchase Receipt Line ID")
+                if Decimal(line.received_quantity) > Decimal(po_line.quantity):
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Receipt Line received quantity is more than the Purchase Order Line quantity")
+                
 
             if line.received_quantity <= Decimal("0"):
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Received quantity can not be negative or zero")
@@ -421,6 +485,3 @@ def update_purchase_receipt(db: Session, receipt_id: int, update_receipt: Header
             )
 
     return repository.update_purchase_receipt(db, receipt, prepared_lines)
-
-            
-

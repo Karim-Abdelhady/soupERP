@@ -28,7 +28,7 @@ class MaterialRequestLine(Base):
 
     material_request_id: Mapped[int] = mapped_column(ForeignKey("materialrequests.id"), nullable=False)
     item_id: Mapped[int] = mapped_column(ForeignKey("items.id"), nullable=False)
-    quantity: Mapped[int] = mapped_column(default = 0, nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
     uom_id: Mapped[int] = mapped_column(ForeignKey("unitmeasures.id"), nullable=False)
     conversion_factor: Mapped[Decimal] = mapped_column(Numeric(18,8), nullable=False)
     stock_quantity: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)

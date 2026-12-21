@@ -17,6 +17,14 @@ def get_purchase_invoice_by_id(db: Session, invoice_id: int):
     )
     return db.scalar(statement)
 
+def get_purchase_invoice_line_by_id(db: Session, line_id: int) -> PurchaseInvoiceLine | None:
+    statement = (
+        db.query(PurchaseInvoiceLine)
+        .filter(PurchaseInvoiceLine.id == line_id)
+        .first()
+    )
+    return statement
+
 def get_purchase_invoice_by_documet_number(db: Session, document_number: str):
     statement = (
         select(PurchaseInvoice)

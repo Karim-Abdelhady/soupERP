@@ -2,7 +2,7 @@ from database.database import Base
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 from sqlalchemy import ForeignKey, DateTime, Numeric, Text, String
 from datetime import datetime, timezone
-from app.purchasing.purchase_invoice.enums import Status
+from app.purchasing.purchase_invoice.enums import Status, has_price_discrepancy, has_quantity_discrepancy
 from decimal import Decimal
 from typing import List
 
@@ -11,7 +11,7 @@ class PurchaseInvoice(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     document_number: Mapped[str] = mapped_column(unique=True, nullable=False)
-    supplier_invoice_number: Mapped[str] = mapped_column(nullable=False)
+    supplier_invoice_number: Mapped[str] = mapped_column(unique = True, nullable=False)
     supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"), nullable=False)
     purchase_order_id: Mapped[int] = mapped_column(ForeignKey("purchaseorders.id"), nullable=True)
     purchase_receipt_id: Mapped[int] = mapped_column(ForeignKey("purchasereceipts.id"), nullable=True)
@@ -26,6 +26,8 @@ class PurchaseInvoice(Base):
     total_tax_amount: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
     grand_total: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
     outstanding_amount: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
+    has_price_discrepancy_status: Mapped[has_price_discrepancy] = mapped_column(String(50), default = has_price_discrepancy.NONE.value, nullable=False)
+    has_quantity_discrepancy_status: Mapped[has_quantity_discrepancy] = mapped_column(String(50), default = has_quantity_discrepancy.NONE.value, nullable=False)
 
     lines: Mapped[List["PurchaseInvoiceLine"]] = relationship("PurchaseInvoiceLine", back_populates="header", cascade="all, delete-orphan")
     supplier: Mapped["Supplier"] = relationship("Supplier") #type: ignore
@@ -51,6 +53,13 @@ class PurchaseInvoiceLine(Base):
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(5,2), nullable=True)
     tax_amount: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
     line_total: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
+    has_price_discrepancy_status: Mapped[has_price_discrepancy] = mapped_column(String(50), default=has_price_discrepancy.NONE.value, nullable=False)
+    po_variance_amount: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
+    pr_variance_amount: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
+    has_quantity_discrepancy_status: Mapped[has_quantity_discrepancy] = mapped_column(String(50), default = has_quantity_discrepancy.NONE.value, nullable=False)
+    po_quantity_difference_amount: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
+    pr_quantity_difference_amount: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
+    returned_qty: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=True)
 
     header: Mapped["PurchaseInvoice"] = relationship("PurchaseInvoice", back_populates="lines")
     purchase_order_line: Mapped["PurchaseOrderLine"] = relationship("PurchaseOrderLine") #type: ignore

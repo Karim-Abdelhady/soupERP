@@ -82,7 +82,6 @@ class LineUpdate(BaseModel):
     delivery_date: datetime | None = None
 
 class HeaderUpdate(BaseModel):
-    document_number: str | None = None
     rfq_id: int | None = None
     supplier_id: int | None = None
     quotation_date: datetime | None = None

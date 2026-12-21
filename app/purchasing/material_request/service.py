@@ -28,7 +28,6 @@ def create_material_request(db: Session, new_request: RequestCreate):
     if existing_request is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Material Request already exists")
 
-
     if new_request.required_by_date < new_request.request_date:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Required Date can not be before the request date")
     current_date = datetime.now(timezone.utc).date()
@@ -46,7 +45,7 @@ def create_material_request(db: Session, new_request: RequestCreate):
     for line in new_request.lines:
         req_date = line.required_by_date if line.required_by_date else new_request.required_by_date
 
-        if line.quantity <= 0:
+        if line.quantity <= Decimal("0"):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Quantity must be greater than Zero")
         if line.conversion_factor <= Decimal("0"):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Conversion Factor must be greater than Zero")
@@ -131,7 +130,7 @@ def cancel_material_request(db: Session, request_id: int):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Material Request ID is not found")
     if request.status == Status.CANCEL.value:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Material Request is already cancelled")
-    if request.status != Status.SUBMIT.value:
+    if request.status not in [Status.SUBMIT.value, Status.ORDERED.value, Status.PARTIALLY_ORDERED.value]:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Only submitted material requests can be cancelled")
 
     request.status = Status.CANCEL.value
@@ -147,8 +146,11 @@ def update_material_request(db: Session, request_id: int, update_request: Reques
     if request.status != Status.DRAFT.value:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Only draft material request can be submitted")
     update_data = update_request.model_dump(exclude_unset=True)
+    lines_data = update_data.pop("lines", None)
+
     for key, value in update_data.items():
         setattr(request, key, value)
+
     current_date = datetime.now(timezone.utc).date()
     req_date = request.request_date.date() if isinstance(request.request_date, datetime) else request.request_date
     if req_date < current_date:
@@ -158,8 +160,9 @@ def update_material_request(db: Session, request_id: int, update_request: Reques
         user = UserRepository.get_user_by_user_id(db, request.requester_id)
         if user is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "User ID is not found")
+        
     prepared_lines: list[dict] | None = None
-    if update_request.lines is not None:
+    if lines_data is not None:
         if not update_request.lines:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Material Request must at least contain one line")
         prepared_lines = []

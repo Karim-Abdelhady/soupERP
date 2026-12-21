@@ -9,7 +9,8 @@ class LineResponse(BaseModel):
     purchase_return_id: int
     item_id: int
     warehouse_id: int | None = None
-    purchase_receipt_line_id: int
+    purchase_receipt_line_id: int | None = None
+    purchase_receipt_line_id: int | None = None
     quantity: int
     uom_id: int
     conversion_factor: Decimal
@@ -25,7 +26,7 @@ class HeaderResponse(BaseModel):
     id: int
     document_number: str
     supplier_id: int
-    purchase_receipt_id: int
+    purchase_receipt_id: int | None = None
     purchase_invoice_id: int | None = None
     return_date: datetime
     reason: str
@@ -38,7 +39,8 @@ class HeaderResponse(BaseModel):
 
 class LineCreate(BaseModel):
     warehouse_id: int | None = None
-    purchase_receipt_line_id: int
+    purchase_receipt_line_id: int | None = None
+    purchase_invoice_line_id: int | None = None
     quantity: int
     batch_id: int | None = None
     serial_id: int | None = None
@@ -46,7 +48,7 @@ class LineCreate(BaseModel):
 class HeaderCreate(BaseModel):
     document_number: str
     supplier_id: int
-    purchase_receipt_id: int
+    purchase_receipt_id: int | None = None
     purchase_invoice_id: int | None = None
     return_date: datetime
     reason: str
@@ -56,6 +58,7 @@ class HeaderCreate(BaseModel):
 class LineUpdate(BaseModel):
     warehouse_id: int | None = None
     purchase_receipt_line_id: int | None = None
+    purchase_invoice_line_id: int | None = None
     quantity: int | None = None
     batch_id: int | None = None
     serial_id: int | None = None
