@@ -50,7 +50,7 @@ def update_request_quotation(db: Session, update_request: RequestForQuotation, l
         update_request.lines.clear()
         db.flush()
         for line in lines_data:
-            update_request.lines.append(RequestForQuotation(**line))
+            update_request.lines.append(RequestForQuotationLine(**line))
         db.commit()
         db.refresh(update_request)
         return update_request

@@ -96,6 +96,42 @@ def update_supplier_item(db: Session, supplier_item_id: int, update_supplier: Su
     for key, value in update_data.items():
         setattr(supp_item, key, value)
 
+    if supp_item.supplier_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Supplier ID is required")
+    supplier = SuppRepository.get_supplier_by_supplier_id(db, supp_item.supplier_id)
+    if supplier is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Supplier ID is not found")
+
+    if supp_item.item_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item ID is required")
+    item = itemRepository.get_item_by_id(db, supp_item.item_id)
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "item ID is not found")
+    if not item.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item ID is inactive")
+
+    if supp_item.purchase_uom_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "UOM ID is required")
+    uom = uomRepository.get_uom_by_id(db, supp_item.purchase_uom_id)
+    if uom is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "UOM ID is not found")
+    if not uom.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "UOM ID is inactive")
+
+    if supp_item.conversion_factor is None or Decimal(supp_item.conversion_factor) <= Decimal("0"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Conversion factor must be positive")
+
+    if supp_item.minimum_order_qty is None or Decimal(supp_item.minimum_order_qty) <= Decimal("0"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Minimum order quantity must be positive")
+
+    if supp_item.last_purchase_price is not None and Decimal(supp_item.last_purchase_price) < Decimal("0"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Last Purchase Price must be positive")
+
+    if supp_item.lead_time_days is not None:
+        current_date = datetime.now(timezone.utc).date()
+        lead_time_date = supp_item.lead_time_days.date() if isinstance(supp_item.lead_time_days, datetime) else supp_item.lead_time_days
+        if lead_time_date < current_date:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Lead time date cannot be in the past")
     return repository.update_supplier_item(db, supp_item)
 
 def activate_supplier_item(db: Session, supplier_item_id: int, activation: Activation):

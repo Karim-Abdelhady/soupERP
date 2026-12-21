@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 from datetime import datetime
-from app.purchasing.purchase_invoice.enums import Status
+from app.purchasing.purchase_invoice.enums import Status, has_price_discrepancy, has_quantity_discrepancy
 from decimal import Decimal
 from typing import List
 
@@ -19,6 +19,12 @@ class LineResponse(BaseModel):
     discount_amount: Decimal | None = None
     tax_amount: Decimal
     line_total: Decimal
+    has_price_discrepancy_status: has_price_discrepancy
+    po_variance_amount: Decimal
+    pr_variance_amount: Decimal
+    has_quantity_discrepancy_status: has_quantity_discrepancy
+    po_quantity_difference_amount: Decimal
+    pr_quantity_difference_amount: Decimal
 
     class Config:
         from_attributes = True
@@ -41,6 +47,8 @@ class HeaderResponse(BaseModel):
     total_tax_amount: Decimal
     grand_total: Decimal
     outstanding_amount: Decimal
+    has_price_discrepancy_status: has_price_discrepancy
+    has_quantity_discrepancy_status: has_quantity_discrepancy
 
     lines: List[LineResponse] = []
 
@@ -84,7 +92,6 @@ class LineUpdate(BaseModel):
     discount_amount: Decimal | None = None
 
 class HeaderUpdate(BaseModel):
-    document_number: str | None = None
     supplier_invoice_number: str | None = None
     supplier_id: int | None = None
     purchase_order_id: int | None = None

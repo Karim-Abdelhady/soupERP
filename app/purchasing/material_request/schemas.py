@@ -7,7 +7,7 @@ from typing import List
 class RequestLineResponse(BaseModel):
     id: int
     item_id: int
-    quantity: int
+    quantity: Decimal
     uom_id: int
     conversion_factor: Decimal
     stock_quantity: Decimal
@@ -37,7 +37,7 @@ class RequestResponse(BaseModel):
 
 class RequestLineCreate(BaseModel):
     item_id: int
-    quantity: int
+    quantity: Decimal
     uom_id: int
     conversion_factor: Decimal = Decimal("1.0")
     warehouse_id: int | None = None
@@ -56,7 +56,7 @@ class RequestCreate(BaseModel):
 
 class RequestLineUpdate(BaseModel):
     item_id: int | None = None
-    quantity: int | None = None
+    quantity: Decimal | None = None
     uom_id: int | None = None
     conversion_factor: Decimal | None = None
     warehouse_id: int | None = None

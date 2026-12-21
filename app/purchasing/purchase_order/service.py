@@ -85,6 +85,9 @@ def create_purchase_order(db: Session, new_order: HeaderCreate):
     if new_order.tax_rate < Decimal("0") or new_order.tax_rate > Decimal("100"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Tax rate can not be negative or higher than 100%")
 
+    if new_order.freight_charge < Decimal("0"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Freight Charge can not be negative")
+
     if not new_order.lines:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Order must have at least one line")
 
@@ -180,14 +183,11 @@ def create_purchase_order(db: Session, new_order: HeaderCreate):
                 "tax_amount": tax_amount,
                 "line_total": line_total,
                 "warehouse_id": line.warehouse_id,
-                "expected_delivery_date": line.expected_delivery_date,
-                "received_qty": Decimal("0.00"),
-                "invoiced_qty": Decimal("0.00"),
-                "cancelled_qty": Decimal("0.00")
+                "expected_delivery_date": line.expected_delivery_date
             }
         )
 
-    grand_total = subtotal_amount - total_discount_amount + total_tax_amount
+    grand_total = subtotal_amount - total_discount_amount + total_tax_amount + new_order.freight_charge
     new_data = {
         "document_number": new_order.document_number,
         "supplier_id": new_order.supplier_id,
@@ -201,6 +201,7 @@ def create_purchase_order(db: Session, new_order: HeaderCreate):
         "shipping_address": new_order.shipping_address,
         "status": Status.DRAFT.value,
         "tax_rate": new_order.tax_rate,
+        "freight_charge": new_order.freight_charge,
         "subtotal_amount": subtotal_amount,
         "total_discount_amount": total_discount_amount,
         "total_tax_amount": total_tax_amount,
@@ -313,48 +314,68 @@ def update_purchase_order(db: Session , order_id: int, update_order: HeaderUpdat
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Only draft purchase orders can be edited")
 
     update_data = update_order.model_dump(exclude_unset=True)
-    new_lines = update_order.pop("lines", None)
+    new_lines = update_data.pop("lines", None)
 
     for key, value in update_data.items():
         setattr(order, key, value)
 
-    supplier = suppRepository.get_supplier_by_supplier_id(db, update_order.supplier_id)
+    if order.supplier_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Supplier ID is required")
+    supplier = suppRepository.get_supplier_by_supplier_id(db, order.supplier_id)
     if supplier is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Supplier ID is not found")
 
-    supplier_quotation = suppQuotationRepository.get_supplier_quotation_by_id(db, update_order.supplier_quotation_id)
-    if supplier_quotation is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Supplier Quotation ID is not found")
+    supplier_quotation = None
+    if order.supplier_quotation_id is not None:
+        supplier_quotation = suppQuotationRepository.get_supplier_quotation_by_id(db, order.supplier_quotation_id)
+        if supplier_quotation is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Supplier Quotation ID is not found")
+        if supplier_quotation.supplier_id != order.supplier_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Supplier Quotation does not belong to the selected supplier")
 
-    material_request = materialRepository.get_material_request_by_id(db, update_order.material_request_id)
-    if material_request is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Material Request ID is not found")
+    material_request = None
+    if order.material_request_id is not None:
+        material_request = materialRepository.get_material_request_by_id(db, order.material_request_id)
+        if material_request is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Material Request ID is not found")
 
-    currency = CurrRepository.get_currency_by_id(db, update_order.currency_id)
-    if currency is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Currency ID is not found")
-    if not currency.is_active:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Currency ID is inactive")
+    currency = None
+    if order.currency_id is not None:
+        currency = CurrRepository.get_currency_by_id(db, order.currency_id)
+        if currency is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Currency ID is not found")
+        if not currency.is_active:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Currency ID is inactive")
 
-    payment_term = PaymentTermRepository.get_payment_term_by_id(db, update_order.payment_terms_id)
-    if payment_term is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Payment Term ID is not found")
-    if not payment_term.is_active:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Payment Term ID is inactive")
+    payment_term = None
+    if order.payment_terms_id is not None:
+        payment_term = PaymentTermRepository.get_payment_term_by_id(db, order.payment_terms_id)
+        if payment_term is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Payment Term ID is not found")
+        if not payment_term.is_active:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Payment Term ID is inactive")
 
     current_date = datetime.now(timezone.utc).date()
-    if update_order.order_date.date() < current_date:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Order date can not be in the past")
-    if update_order.schedule_date.date() < current_date or update_order.schedule_date.date() < update_order.order_date.date():
+    order_date = order.order_date.date() if isinstance(order.order_date, datetime) else order.order_date
+    schedule_date = order.schedule_date.date() if isinstance(order.schedule_date, datetime) else order.schedule_date
+
+    if order_date is not None and order_date < current_date:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Order date cannot be in the past")
+    if schedule_date is not None and (schedule_date < current_date or (order_date is not None and schedule_date < order_date)):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Schedule date can not be in the past or before order date")
 
-    if update_order.tax_rate <= Decimal("0") or update_order.tax_rate > Decimal("100"):
+    tax_rate = order.tax_rate if order.tax_rate is not None else Decimal("0.00")
+    if tax_rate <= Decimal("0") or tax_rate > Decimal("100"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Tax rate can not be negative or higher than 100%")
+
+    freight_charge = order.freight_charge if order.freight_charge is not None else Decimal("0.00")
+    if freight_charge <= Decimal("0"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Freight charge can not be negative")
     
     prepared_lines: list[dict] | None = None
 
     if new_lines is not None:
-        if not new_lines:
+        if not new_lines or not update_order.lines:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Purchase Order must at least have one line")
 
         subtotal_amount = Decimal("0.00")
@@ -369,7 +390,7 @@ def update_purchase_order(db: Session , order_id: int, update_order: HeaderUpdat
                 or line.quantity is None
                 or line.unit_price is None
                 or line.warehouse_id is None
-                or line.expected_delivery_date is None
+                or line.conversion_factor is None
             ):
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Missing fields are required")
 
@@ -391,8 +412,12 @@ def update_purchase_order(db: Session , order_id: int, update_order: HeaderUpdat
             if not warehouse.is_active:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Warehouse ID is inactive")
 
-            if line.quantity <= 0:
+            if line.quantity <= Decimal("0"):
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Quantity can not be zero or negative")
+
+            supp_item = siRepository.get_supplier_item_by_supplier_and_item(db, supplier_id=order.supplier_id, item_id=line.item_id)
+            if supp_item is not None and supp_item.minimum_order_qty is not None:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Quantity for item is less than supplier minimum order quantity")
 
             if line.conversion_factor <= Decimal("0"):
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Conversion Factor can not be negative")
@@ -416,11 +441,13 @@ def update_purchase_order(db: Session , order_id: int, update_order: HeaderUpdat
             dsc_amount = Decimal("0.00")
             dsc_percentage: Decimal | None = None
 
-            if line.discount_percentage < Decimal("0") or line.discount_percentage > Decimal("100"):
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Discount percentage can not be negative or higher than 100%")
+            if line.discount_percentage is not None:
+                if line.discount_percentage < Decimal("0") or line.discount_percentage > Decimal("100"):
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Discount percentage can not be negative or higher than 100%")
 
-            if line.discount_amount < Decimal("0"):
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Discount amount can not be negative")
+            if line.discount_amount is not None:
+                if line.discount_amount < Decimal("0"):
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Discount amount can not be negative")
 
             if line.discount_percentage is not None:
                 dsc_amount = gross_amount * (line.discount_percentage/Decimal("100"))
@@ -429,7 +456,7 @@ def update_purchase_order(db: Session , order_id: int, update_order: HeaderUpdat
                 dsc_amount = line.discount_amount
                 dsc_percentage = (dsc_amount/gross_amount) * Decimal("100") if gross_amount > Decimal("0") else Decimal("0.00")
 
-            stock_qty = line.unit_price * line.conversion_factor
+            stock_qty = Decimal(line.quantity) * Decimal(line.conversion_factor)
             net_amount = gross_amount - dsc_amount
             tax_amount = net_amount * (update_order.tax_rate/Decimal("100"))
             line_total = net_amount + tax_amount
@@ -459,7 +486,6 @@ def update_purchase_order(db: Session , order_id: int, update_order: HeaderUpdat
         order.subtotal_amount = subtotal_amount
         order.total_discount_amount = total_discount_amount
         order.total_tax_amount = total_tax_amount
-        order.grand_total = subtotal_amount - total_discount_amount + total_tax_amount
+        order.grand_total = subtotal_amount - total_discount_amount + total_tax_amount + update_order.freight_charge
 
     return repository.update_purchase_order(db, order, prepared_lines)
-                

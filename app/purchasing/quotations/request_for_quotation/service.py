@@ -137,6 +137,7 @@ def update_request_quotation(db: Session, request_id: int, update_quotation: Quo
     if quotation.status != Status.DRAFT.value:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Only draft request quotation can be edited")
     update_data = update_quotation.model_dump(exclude_unset=True)
+    lines_data = update_data.pop("lines", None)
     for key, value in update_data.items():
         setattr(quotation, key, value)
     current_date = datetime.now(timezone.utc).date()
@@ -146,13 +147,13 @@ def update_request_quotation(db: Session, request_id: int, update_quotation: Quo
     if update_quotation.required_by_date < update_quotation.request_date:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Required date can not be before request date")
     prepared_lines: list[dict] | None = None
-    if update_quotation.lines is not None:
+    if lines_data is not None:
         if not update_quotation.lines:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Request Quotation must at least contain one line")
         prepared_lines = []
         for line in update_quotation.lines:
-            if line.item_id is None or line.quantity is None or line.uom_id or line.required_by_date:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item, quantity, uom, and required_by_date are required")
+            if line.item_id is None or line.quantity is None or line.uom_id is None:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item, quantity, and uom are required")
             req_date = line.required_by_date if line.required_by_date else update_quotation.required_by_date
             if line.quantity <= 0:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Quantity must be greater than zero")

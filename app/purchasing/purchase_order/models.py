@@ -22,6 +22,7 @@ class PurchaseOrder(Base):
     shipping_address: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[Status] = mapped_column(String(50), default = Status.DRAFT.value, nullable=False)
     tax_rate: Mapped[Decimal] = mapped_column(Numeric(5,2), nullable=False)
+    freight_charge: Mapped[Decimal] = mapped_column(Numeric(18,4), nullable=False)
     subtotal_amount: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
     total_discount_amount: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
     total_tax_amount: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
@@ -53,9 +54,7 @@ class PurchaseOrderLine(Base):
     line_total: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
     warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), nullable=False)
     expected_delivery_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
-    received_qty: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=True)
-    invoiced_qty: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=True)
-    cancelled_qty: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=True)
+    received_qty: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
 
     header: Mapped["PurchaseOrder"] = relationship("PurchaseOrder", back_populates="lines")
     item: Mapped["Item"] = relationship("Item") #type: ignore

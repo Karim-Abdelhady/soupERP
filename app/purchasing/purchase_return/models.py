@@ -12,7 +12,7 @@ class PurchaseReturn(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     document_number: Mapped[str] = mapped_column(unique=True, nullable=False)
     supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"), nullable=False)
-    purchase_receipt_id: Mapped[int] = mapped_column(ForeignKey("purchasereceipts.id"), nullable=False)
+    purchase_receipt_id: Mapped[int] = mapped_column(ForeignKey("purchasereceipts.id"), nullable=True)
     purchase_invoice_id: Mapped[int] = mapped_column(ForeignKey("purchaseinvoices.id"), nullable=True)
     return_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), default = lambda: datetime.now(timezone.utc), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
@@ -31,7 +31,8 @@ class PurchaseReturnLine(Base):
     purchase_return_id: Mapped[int] = mapped_column(ForeignKey("purchasereturns.id"), nullable=False)
     item_id: Mapped[int] = mapped_column(ForeignKey("items.id"), nullable=False)
     warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), nullable=True)
-    purchase_receipt_line_id: Mapped[int] = mapped_column(ForeignKey("purchasereceiptlines.id"), nullable=False)
+    purchase_receipt_line_id: Mapped[int] = mapped_column(ForeignKey("purchasereceiptlines.id"), nullable=True)
+    purchase_invoice_line_id: Mapped[int] = mapped_column(ForeignKey("purchaseinvoicelines.id"), nullable=True)
     quantity: Mapped[int] = mapped_column(nullable=False)
     uom_id: Mapped[int] = mapped_column(ForeignKey("unitmeasures.id"), nullable=False)
     conversion_factor: Mapped[Decimal] = mapped_column(Numeric(18,2), nullable=False)
@@ -44,6 +45,7 @@ class PurchaseReturnLine(Base):
     item: Mapped["Item"] = relationship("Item") #type: ignore
     warehouse: Mapped["Warehouse"] = relationship("Warehouse") #type: ignore
     purchase_receipt_line: Mapped["PurchaseReceiptLine"] = relationship("PurchaseReceiptLine") #type: ignore
+    purchase_invoice_line: Mapped["PurchaseInvoiceLine"] = relationship("PurchaseInvoiceLine") #type: ignore
     uom: Mapped["UnitOfMeasure"] = relationship("UnitOfMeasure") #type: ignore
     batch: Mapped["ItemBatch"] = relationship("ItemBatch") #type: ignore
     serial: Mapped["SerialNumber"] = relationship("SerialNumber") #type: ignore
