@@ -27,6 +27,7 @@ from app.purchasing.purchase_receipt.router import router as PurchaseReceiptRout
 from app.purchasing.purchase_invoice.router import router as PurchaseInvoiceRouter
 from app.purchasing.purchase_return.router import router as PurchaseReturnRouter
 from app.purchasing.supplier_item.router import router as SupplierItemRouter
+from app.sales.sales_payment_terms.router import router as SalesPaymentTermsRouter
 
 Base.metadata.create_all(bind=engine)
 app=FastAPI()
@@ -58,3 +59,4 @@ app.include_router(PurchaseReceiptRouter)
 app.include_router(PurchaseInvoiceRouter)
 app.include_router(PurchaseReturnRouter)
 app.include_router(SupplierItemRouter)
+app.include_router(SalesPaymentTermsRouter)
