@@ -28,6 +28,8 @@ from app.purchasing.purchase_invoice.router import router as PurchaseInvoiceRout
 from app.purchasing.purchase_return.router import router as PurchaseReturnRouter
 from app.purchasing.supplier_item.router import router as SupplierItemRouter
 from app.sales.sales_payment_terms.router import router as SalesPaymentTermsRouter
+from app.sales.customer_settings.customer_groups.router import router as CustomerGroupRouter
+from app.sales.customer_settings.territories.router import router as TerritoryRouter
 
 Base.metadata.create_all(bind=engine)
 app=FastAPI()
@@ -60,3 +62,5 @@ app.include_router(PurchaseInvoiceRouter)
 app.include_router(PurchaseReturnRouter)
 app.include_router(SupplierItemRouter)
 app.include_router(SalesPaymentTermsRouter)
+app.include_router(CustomerGroupRouter)
+app.include_router(TerritoryRouter)
