@@ -30,4 +30,4 @@ class SalesPaymentTermTemplateLine(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
 
     header: Mapped["SalesPaymentTermTemplate"] = relationship("SalesPaymentTermTemplate", back_populates="lines")
-    payment_term: Mapped["SalesPaymentTerm"] = relationship("SalesPaymentTerm")
+    sales_payment_term: Mapped["SalesPaymentTerm"] = relationship("SalesPaymentTerm")

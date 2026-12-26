@@ -1,7 +1,9 @@
 from sqlalchemy.orm import Session
 from app.sales.price_lists.models import PriceList, ItemPrice
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from app.sales.price_lists.schemas import ActivateList, ActivatePrice
+from decimal import Decimal
+from datetime import datetime
 
 def get_price_lists(db: Session):
     statement = select(PriceList)
@@ -42,6 +44,27 @@ def get_item_price_by_id(db: Session, price_id: int):
 def get_item_prices_by_item_id(db: Session, item_id: int):
     statement = select(ItemPrice).where(ItemPrice.item_id == item_id)
     return db.scalars(statement).all()
+
+def resolve_item_price(db: Session, *, item_id: int, price_list_id: int, uom_id: int, quantity: Decimal, as_of: datetime) -> ItemPrice | None:
+    statement = (
+        select(ItemPrice)
+        .where(
+            ItemPrice.item_id == item_id,
+            ItemPrice.price_list_id == price_list_id,
+            ItemPrice.uom_id == uom_id,
+            ItemPrice.is_active.is_(True),
+            ItemPrice.valid_from <= as_of,
+            or_(ItemPrice.valid_until.is_(None), ItemPrice.valid_until >= as_of),
+            or_(ItemPrice.min_quantity.is_(None), ItemPrice.min_quantity <= quantity)
+        )
+        .order_by(
+            ItemPrice.min_quantity.desc().nullslast(),
+            ItemPrice.valid_from.desc(),
+            ItemPrice.valid_from.desc(),
+            ItemPrice.id.desc()
+        )
+    )
+    return db.scalars(statement).first()
 
 def get_activated_item_prices(db: Session):
     statement = select(ItemPrice).where(ItemPrice.is_active == True)
