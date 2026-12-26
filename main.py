@@ -31,6 +31,7 @@ from app.sales.sales_payment_terms.router import router as SalesPaymentTermsRout
 from app.sales.customer_settings.customer_groups.router import router as CustomerGroupRouter
 from app.sales.customer_settings.territories.router import router as TerritoryRouter
 from app.sales.price_lists.router import router as PriceListRouter
+from app.sales.pricing_rules.router import router as PricingRulesRouter
 
 Base.metadata.create_all(bind=engine)
 app=FastAPI()
@@ -66,3 +67,4 @@ app.include_router(SalesPaymentTermsRouter)
 app.include_router(CustomerGroupRouter)
 app.include_router(TerritoryRouter)
 app.include_router(PriceListRouter)
+app.include_router(PricingRulesRouter)
