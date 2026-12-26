@@ -20,7 +20,7 @@ def get_employee_by_employee_id(employee_id: int, db: Session = Depends(get_db),
     return service.get_employee_by_employee_id(db, employee_id)
 
 @router.post("/users/employees/{user_id}", response_model=UserResponse, tags = ["Employees"])
-def convert_user_to_employee(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission(PermissionCatalog.EMPLOYEE_CREATE))):
+def convert_user_to_employee(user_id: int, db: Session = Depends(get_db)):
     return service.convert_user_to_employee(db, user_id)
 
 @router.patch("/users/employees/{employee_id}", response_model=EmployeeUserResponse, tags = ["Employees"])

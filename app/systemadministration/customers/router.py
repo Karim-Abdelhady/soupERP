@@ -20,7 +20,7 @@ def get_customer_by_customer_id(customer_id: int, db: Session = Depends(get_db),
     return service.get_customer_by_customer_id(db, customer_id)
 
 @router.post("/users/customers/{user_id}", response_model=UserResponse, tags = ["Customers"])
-def convert_user_to_customer(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_permission(PermissionCatalog.CUSTOMER_CREATE))):
+def convert_user_to_customer(user_id: int, db: Session = Depends(get_db)):
     return service.convert_user_to_customer(db, user_id)
 
 @router.patch("/users/customers/{customer_id}", response_model=CustomerUserResponse, tags = ["Customers"])

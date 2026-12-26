@@ -1,5 +1,7 @@
 from fastapi import FastAPI
+#database
 from database.database import engine, Base
+#system administration
 from app.systemadministration.users.router import router as usersRouter
 from app.systemadministration.suppliers.router import router as suppliersRouter
 from app.systemadministration.customers.router import router as customersRouter
@@ -9,6 +11,7 @@ from app.systemadministration.sessions.router import router as SessionsRouter
 from app.systemadministration.system_settings.router import router as SystemSettingsRouter
 from app.systemadministration.currencies.router import router as CurrencyRouter
 from app.systemadministration.uom.router import router as UomRouter
+#inventory
 from app.inventory.items.router import router as ItemRouter
 from app.inventory.warehouses.router import router as WarehouseRouter
 from app.inventory.stock.stock_ledger.router import router as StockLedgerRouter
@@ -18,6 +21,7 @@ from app.inventory.stock.stock_reconciliation.router import router as StockRecon
 from app.inventory.stock.stock_reservation.router import router as StockReservationRouter
 from app.inventory.tracking_items.router import router as TrackingRouter
 from app.inventory.reorder.router import router as ReorderRouter
+#purchasing
 from app.purchasing.payment_terms.router import router as PaymentTermsRouter
 from app.purchasing.material_request.router import router as MaterialRequestRouter
 from app.purchasing.quotations.request_for_quotation.router import router as RequestForQuotationRouter
@@ -27,11 +31,13 @@ from app.purchasing.purchase_receipt.router import router as PurchaseReceiptRout
 from app.purchasing.purchase_invoice.router import router as PurchaseInvoiceRouter
 from app.purchasing.purchase_return.router import router as PurchaseReturnRouter
 from app.purchasing.supplier_item.router import router as SupplierItemRouter
+#sales
 from app.sales.sales_payment_terms.router import router as SalesPaymentTermsRouter
 from app.sales.customer_settings.customer_groups.router import router as CustomerGroupRouter
 from app.sales.customer_settings.territories.router import router as TerritoryRouter
 from app.sales.price_lists.router import router as PriceListRouter
 from app.sales.pricing_rules.router import router as PricingRulesRouter
+from app.sales.sales_quotation.router import router as SalesQuotationRouter
 
 Base.metadata.create_all(bind=engine)
 app=FastAPI()
@@ -68,3 +74,4 @@ app.include_router(CustomerGroupRouter)
 app.include_router(TerritoryRouter)
 app.include_router(PriceListRouter)
 app.include_router(PricingRulesRouter)
+app.include_router(SalesQuotationRouter)

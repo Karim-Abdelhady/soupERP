@@ -38,6 +38,14 @@ def get_customers(db: Session):
         for user in users
     ]
 
+def get_customer_profile_by_id(db: Session, customer_id: int) -> Customer | None:
+    statement = (
+        select(Customer)
+        .options(joinedload(Customer.user))
+        .where(Customer.id == customer_id)
+    )
+    return db.scalar(statement)
+
 def convert_user_to_customer(db: Session, user: User):
     db.commit()
     db.refresh(user)

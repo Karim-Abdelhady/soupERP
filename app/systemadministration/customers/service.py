@@ -24,11 +24,22 @@ def get_customers(db: Session):
 
 def convert_user_to_customer(db: Session, user_id: int) -> User:
     user = userRepository.get_user_by_user_id(db, user_id)
-    if not user:
+    if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail = "User is not found")
 
     user.user_type = UserType.CUSTOMER
     user.updated_at = datetime.now(timezone.utc)
+
+    new_customer = Customer(
+        customer_id = user.id,
+        customer_category = "individual",
+        trade_name = user.username,
+        tax_exemption_status="none"
+    )
+    db.add(new_customer)
+    db.commit()
+    db.refresh(user)
+    db.refresh(new_customer)
     return repository.convert_user_to_customer(db, user)
 
 def update_customer(db: Session, user_id: int, updateCustomer: CustomerUpdate):
