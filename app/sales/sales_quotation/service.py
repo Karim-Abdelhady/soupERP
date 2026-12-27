@@ -13,6 +13,10 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from app.sales.sales_quotation.enums import Status
 from app.sales.sales_quotation.models import SalesQuotation
+from app.sales.sales_order.enums import Status as soStatus
+from app.sales.sales_order import service as soService
+from app.sales.sales_order.schemas import LineCreate as soLineCreate
+from app.sales.sales_order.schemas import HeaderCreate as soHeaderCreate
 
 def expired_status(quotation: SalesQuotation) -> bool:
     current_date = datetime.now(timezone.utc).date()
@@ -427,6 +431,7 @@ def update_sales_quotation(db: Session, quotation_id: int, update_quotation: Hea
                 }
             )
 
+        quotation.status = Status.REVISED.value
         quotation.subtotal_amount = subtotal_amount
         quotation.total_tax_amount = total_tax_amount
         quotation.total_discount_amount = total_discount_amount
@@ -462,3 +467,51 @@ def reject_sales_quotation(db: Session, quotation_id: int):
     db.commit()
     db.refresh(quotation)
     return quotation
+
+def create_order_from_quotation(db: Session, quotation_id: int):
+    quotation = repository.get_sales_quotation_by_id(db, quotation_id)
+    if quotation is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Sales Quotation ID is not found")
+    if not quotation.lines:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Sales Quotation must have at least one line")
+    if quotation.status == Status.REJECTED.value:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Sales Quotation is rejected")
+    if quotation.status != Status.ACCEPTED.value:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Sales Quotation must be accepted to convert")
+    order_date = datetime.now(timezone.utc)
+    delivery_date = order_date
+
+    for line in quotation.lines:
+        lines: list[soLineCreate] = [
+            soLineCreate(
+                sales_quotation_line_id = line.id,
+                item_id=line.item_id,
+                description=line.description,
+                quantity=line.quantity,
+                uom_id=line.uom_id,
+                conversion_factor=line.conversion_factor,
+                unit_price=line.unit_price,
+                discount_percentage=line.discount_percentage,
+                discount_amount=line.discount_amount,
+                tax_rate=line.tax_rate,
+                warehouse_id=line.warehouse_id,
+                delivery_date=delivery_date
+            )
+        ]
+
+        header_create = soHeaderCreate(
+            document_number=quotation.document_number,
+            customer_id=quotation.customer_id,
+            price_list_id=quotation.price_list_id,
+            sales_quotation_id=quotation.id,
+            order_date = order_date,
+            delivery_date = delivery_date,
+            currency_id = quotation.currency_id,
+            payment_terms_id=quotation.payment_terms_id,
+            billing_address=quotation.billing_address,
+            shipping_address=quotation.shipping_address,
+            tax_rate=quotation.tax_rate,
+            remarks=f"Converted from Sales Quotation",
+            lines = lines
+        )
+        return soService.create_sales_order(db, header_create)

@@ -4,6 +4,7 @@ from typing import List
 from app.sales.sales_quotation.schemas import HeaderUpdate, HeaderCreate, HeaderResponse
 from sqlalchemy.orm import Session
 from database.database import get_db
+from app.sales.sales_order.schemas import HeaderResponse as soHeaderResponse
 
 router = APIRouter()
 
@@ -50,3 +51,7 @@ def accept_sales_quotation(quotation_id: int, db: Session = Depends(get_db)):
 @router.post("/salesquotations/{quotation_id}/reject/", response_model = HeaderResponse, tags = ["Sales Quotations"])
 def reject_sales_quotation(quotation_id: int, db: Session = Depends(get_db)):
     return service.reject_sales_quotation(db, quotation_id)
+
+@router.post("/salesquotations/{quotation_id}/salesorders/", response_model = soHeaderResponse, tags = ["Sales Quotations"])
+def create_order_from_quotation(quotation_id: int, db: Session = Depends(get_db)):
+    return service.create_order_from_quotation(db, quotation_id)
