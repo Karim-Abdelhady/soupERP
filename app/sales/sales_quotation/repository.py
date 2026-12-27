@@ -17,6 +17,13 @@ def get_sales_quotation_by_id(db: Session, quotation_id: int):
     )
     return db.scalar(statement)
 
+def get_sales_quotation_by_line_id(db: Session, line_id: int) -> SalesQuotationLine | None:
+    statement = (
+        select(SalesQuotationLine)
+        .where(SalesQuotationLine.id == line_id)
+    )
+    return db.scalar(statement)
+
 def get_sales_quotation_by_document_number(db: Session, document_number: str):
     statement = (
         select(SalesQuotation)
