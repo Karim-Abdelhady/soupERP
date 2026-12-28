@@ -19,6 +19,13 @@ def get_sales_order_by_id(db: Session, order_id: int):
     )
     return db.scalar(statement)
 
+def get_sales_order_line_by_id(db: Session, line_id: int) -> SalesOrderLine | None:
+    statement = (
+        select(SalesOrderLine)
+        .where(SalesOrderLine.id == line_id)
+    )
+    return db.scalar(statement)
+
 def get_sales_order_by_document_number(db: Session, document_number: str):
     statement = (
         select(SalesOrder)

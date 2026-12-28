@@ -14,6 +14,10 @@ from fastapi import HTTPException, status
 from datetime import datetime, timezone
 from decimal import Decimal
 from app.sales.price_lists import repository as plRepository
+from app.sales.delivery_note.schemas import LineCreate as dnLineCreate
+from app.sales.delivery_note.schemas import HeaderCreate as dnHeaderCreate
+from app.sales.delivery_note.enums import Status as dnStatus
+from app.sales.delivery_note import service as dnService
 
 def get_sales_orders(db: Session):
     orders = repository.get_sales_orders(db)
@@ -274,9 +278,7 @@ def submit_sales_order(db: Session, order_id: int):
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="Order Header does not have a linked Sales Quotation")
             sq_line = quotation_lines.get(line.sales_quotation_line_id)
             if sq_line is None:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="Linked Sales Quotation Line ID is not found",)
-            if line.quantity > sq_line.quantity:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="Ordered quantity is more than sales quotation quantity",)
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="Linked Sales Quotation Line ID is not found")
             ordered_by_ql_id[sq_line.id] = ordered_by_ql_id.get(sq_line.id, Decimal("0")) + line.quantity
 
     if sales_quotation is not None and ordered_by_ql_id:
@@ -506,3 +508,44 @@ def update_sales_order(db: Session, order_id: int, update_order: HeaderUpdate):
         order.grand_total = subtotal_amount - total_tax_amount + total_tax_amount
 
     return repository.update_sales_order(db, order, prepared_lines)
+
+def create_delivery_note_from_order(db: Session, order_id: int):
+    order = repository.get_sales_order_by_id(db, order_id)
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Order ID is not found")
+    if not order.lines:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Sales Order must have at least one line")
+    if order.status not in (Status.SUBMITTED.value or Status.PARTIAL.value):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Sales Order must be submitted or partial")
+
+    delivery_date = datetime.now(timezone.utc)
+
+    for line in order.lines:
+        lines: list[dnLineCreate] = [
+            dnLineCreate(
+                sales_order_line_id=line.id,
+                item_id=line.item_id,
+                warehouse_id=None,
+                quantity = line.quantity,
+                uom_id=line.uom_id,
+                conversion_factor=line.conversion_factor,
+                batch_id=None,
+                serial_id=None
+            )
+        ]
+
+        header_create = dnHeaderCreate(
+            document_number=order.document_number,
+            customer_id=order.customer_id,
+            sales_order_id=order.id,
+            delivery_date=delivery_date,
+            shipping_address=order.shipping_address,
+            status = dnStatus.DRAFT.value,
+            delivery_status = "None",
+            carrier_name= "None",
+            tracking_number= "None",
+            vehicle_number = "None",
+            remarks = f"Converted from Sales Order",
+            lines = lines
+        )
+        return dnService.create_delivery_note(db, header_create)

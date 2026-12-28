@@ -4,6 +4,8 @@ from typing import List
 from app.sales.sales_order.schemas import HeaderUpdate, HeaderCreate, HeaderResponse
 from sqlalchemy.orm import Session
 from database.database import get_db
+from app.sales.delivery_note.schemas import HeaderResponse as dnHeaderResponse
+
 router = APIRouter()
 
 @router.get("/salesorders/", response_model = List[HeaderResponse], tags = ["Sales Orders"])
@@ -45,3 +47,7 @@ def cancel_sales_orders(order_id: int, db: Session = Depends(get_db)):
 @router.patch("/salesorders/draft/{order_id}/", response_model = HeaderResponse, tags = ["Sales Orders"])
 def update_sales_orders(order_id: int, update_order: HeaderUpdate, db: Session = Depends(get_db)):
     return service.update_sales_order(db, order_id, update_order)
+
+@router.post("/salesorders/{order_id}/deliverynotes/draft/", response_model = dnHeaderResponse, tags = ["Sales Orders"])
+def create_delivery_note_from_order(order_id: int, db: Session = Depends(get_db)):
+    return service.create_delivery_note_from_order(db, order_id)
