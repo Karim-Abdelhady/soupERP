@@ -15,6 +15,10 @@ from decimal import Decimal
 from app.inventory.tracking_items.enums import BatchStatus, SerialStatus
 from app.inventory.stock.stock_ledger import service as slService
 from app.inventory.stock.stock_ledger.schemas import StockLedgerCreate
+from app.sales.sales_invoices.schemas import LineCreate as siLineCreate
+from app.sales.sales_invoices.schemas import HeaderCreate as siHeaderCreate
+from app.sales.sales_invoices.enums import Status as siStatus
+from app.sales.sales_invoices import service as siService
 
 def get_delivery_notes(db: Session):
     notes = repository.get_delivery_notes(db)
@@ -212,20 +216,25 @@ def submit_delivery_note(db: Session, note_id: int):
         order_lines = {ol.id: ol for ol in sales_order.lines}
 
     ordered_by_ol_id: dict[int, Decimal] = {}
+    outgoing_rate_by_line_id: dict[int, Decimal] = {}
 
     for line in note.lines:
         if line.rejected_qty is None:
             line.rejected_qty = Decimal("0")
 
+        line_outgoing_rate = Decimal("0")
         if line.sales_order_line_id is not None:
             if sales_order is None:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Header does not have a linked Sales Order")
             so_line = soRepository.get_sales_order_line_by_id(db, line.sales_order_line_id)
             if so_line is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Linked Sales Order Line is not found")
-            outgoing_rate = so_line.unit_price
+            if so_line.unit_price is not None:
+                line_outgoing_rate = so_line.unit_price
 
             ordered_by_ol_id[so_line.id] = ordered_by_ol_id.get(so_line.id, Decimal("0")) + line.quantity
+
+        outgoing_rate_by_line_id[line.id] = line_outgoing_rate
 
     if sales_order is not None and ordered_by_ol_id:
         all_ordered = all(
@@ -250,6 +259,7 @@ def submit_delivery_note(db: Session, note_id: int):
 
         stock_qty = Decimal(str(line.stock_quantity or 0))
         if stock_qty > Decimal("0"):
+            rate = outgoing_rate_by_line_id.get(line.id, Decimal("0"))
             ledger_entry = StockLedgerCreate(
                 item_id = line.item_id,
                 batch_id = line.batch_id,
@@ -257,7 +267,7 @@ def submit_delivery_note(db: Session, note_id: int):
                 warehouse_id = line.warehouse_id,
                 quantity_delta = -int(stock_qty),
                 incoming_rate = 0.0,
-                outgoing_rate = outgoing_rate if so_line is not None else 0.0,
+                outgoing_rate = float(rate),
                 voucher_type = "Delivery Note",
                 voucher_id = str(note.id),
                 voucher_line_id = str(line.id)
@@ -501,3 +511,98 @@ def reject_delivery_note_quantity(db: Session, note_id: int, quantity: RejectQua
     db.commit()
     db.refresh(note)
     return note
+
+def create_sales_invoice_from_delivery_note(db: Session, note_id: int):
+    note = repository.get_delivery_note_by_id(db, note_id)
+    if note is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Delivery Note ID is not found")
+    if not note.lines:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Delivery Notet must at least have one line")
+    if note.status not in (Status.TO_BILL.value or Status.PARTIALLY_BILLED.value):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Delivery Note must be to bill or partially billed")
+
+    order = None
+    if note.sales_order_id is not None:
+        order = soRepository.get_sales_order_by_id(db, note.sales_order_id)
+        if order is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Linked Sales Order ID is not found")
+
+    lines: list[siLineCreate] = []
+    has_any_so_line = False
+
+    for line in note.lines:
+        if line.sales_order_line_id is None:
+            lines.append(
+                siLineCreate(
+                    sales_order_line_id=None,
+                    delivery_note_line_id=line.id,
+                    item_id=line.item_id,
+                    description=None,
+                    quantity=line.quantity,
+                    uom_id=line.uom_id,
+                    conversion_factor=line.conversion_factor,
+                    unit_price=None,
+                    discount_percentage=None,
+                    discount_amount=None,
+                    tax_rate=None
+                )
+            )
+        else:
+            if order is None:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Delivery Note header is missing linked Sales Order ID")
+
+            so_line = soRepository.get_sales_order_line_by_id(db, line.sales_order_line_id)
+            if so_line is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Linked Sales Order Line ID is not found")
+
+            has_any_so_line = True
+            lines.append(
+                siLineCreate(
+                    sales_order_line_id=so_line.id,
+                    delivery_note_line_id=line.id,
+                    item_id=line.item_id,
+                    description=so_line.description,
+                    quantity=line.quantity,
+                    uom_id=line.uom_id,
+                    conversion_factor=line.conversion_factor,
+                    unit_price=so_line.unit_price,
+                    discount_percentage=None,
+                    discount_amount=None,
+                    tax_rate=so_line.tax_rate
+                )
+            )
+    if order is not None:
+        header_create = siHeaderCreate(
+            document_number=note.document_number,
+            customer_id=note.customer_id,
+            sales_order_id=order.id,
+            delivery_note_id=note.id,
+            invoice_date=datetime.now(timezone.utc),
+            currency_id=order.currency_id,
+            price_list_id=order.price_list_id,
+            payment_terms_id=order.payment_terms_id,
+            billing_address=order.billing_address,
+            status=siStatus.DRAFT.value,
+            tax_rate=order.tax_rate,
+            paid_amount=Decimal("0"),
+            remarks = "Converted from Delivery Note and Sales Order" if has_any_so_line else "Converted from Delivery Note",
+            lines = lines
+        )
+    else:
+        header_create = siHeaderCreate(
+            document_number=note.document_number,
+            customer_id=note.customer_id,
+            sales_order_id=None,
+            delivery_note_id=note.id,
+            invoice_date=datetime.now(timezone.utc),
+            currency_id=None,
+            price_list_id=None,
+            payment_terms_id=None,
+            billing_address=None,
+            status=siStatus.DRAFT.value,
+            tax_rate=Decimal("0"),
+            paid_amount=Decimal("0"),
+            remarks="Converted from Delivery Note",
+            lines=lines
+        )
+    return siService.create_sales_invoice(db, header_create)

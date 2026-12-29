@@ -4,6 +4,7 @@ from typing import List
 from app.sales.delivery_note.schemas import HeaderUpdate, HeaderCreate, HeaderResponse, RejectQuantity
 from sqlalchemy.orm import Session
 from database.database import get_db
+from app.sales.sales_invoices.schemas import HeaderResponse as siHeaderResponse
 
 router = APIRouter()
 
@@ -58,3 +59,7 @@ def update_delivery_note(note_id: int, update_note: HeaderUpdate, db: Session = 
 @router.patch("/deliverynotes/reject/{note_id}/", response_model= HeaderResponse, tags = ["Delivery Notes"])
 def reject_delivery_note_quantity(note_id: int, reject_qty: RejectQuantity, db: Session = Depends(get_db)):
     return service.reject_delivery_note_quantity(db, note_id, reject_qty)
+
+@router.post("/deliverynotes/{note_id}/salesinvoices/darft", response_model = siHeaderResponse, tags = ["Delivery Notes"])
+def create_sales_invoice_from_delivery_note(order_id: int, db: Session = Depends(get_db)):
+    return service.create_sales_invoice_from_delivery_note(db, order_id)
