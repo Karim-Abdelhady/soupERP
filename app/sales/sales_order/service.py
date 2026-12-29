@@ -18,6 +18,10 @@ from app.sales.delivery_note.schemas import LineCreate as dnLineCreate
 from app.sales.delivery_note.schemas import HeaderCreate as dnHeaderCreate
 from app.sales.delivery_note.enums import Status as dnStatus
 from app.sales.delivery_note import service as dnService
+from app.sales.sales_invoices.schemas import LineCreate as siLineCreate
+from app.sales.sales_invoices.schemas import HeaderCreate as siHeaderCreate
+from app.sales.sales_invoices.enums import Status as siStatus
+from app.sales.sales_invoices import service as siService
 
 def get_sales_orders(db: Session):
     orders = repository.get_sales_orders(db)
@@ -168,6 +172,9 @@ def create_sales_order(db: Session, new_order: HeaderCreate):
             if dsc_amount < Decimal("0") or dsc_amount > gross_amount:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Discount amount cannot be negative")
             dsc_percentage = (dsc_amount / gross_amount) * Decimal("100") if gross_amount > Decimal("0") else Decimal("0.00")
+
+        if line.discount_percentage is not None and line.discount_amount is not None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Cannot implement both discount percentage and discount amount at the same time")
 
         tax_rate = line.tax_rate if line.tax_rate is not None else new_order.tax_rate
         if tax_rate < Decimal("0") or tax_rate > Decimal("100"):
@@ -549,3 +556,47 @@ def create_delivery_note_from_order(db: Session, order_id: int):
             lines = lines
         )
         return dnService.create_delivery_note(db, header_create)
+
+def create_sales_invoice_from_order(db: Session, order_id: int):
+    order = repository.get_sales_order_by_id(db, order_id)
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Sales Order ID is not found")
+    if not order.lines:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Sales Order must have at least one line")
+    if order.status not in (Status.SUBMITTED.value or Status.PARTIAL.value or Status.PARTIALLY_INVOICED.value):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Sales Order must be submitted, partially ordered, or partially invoiced")
+
+    for line in order.lines:
+        lines: list[siLineCreate] = [
+            siLineCreate(
+                sales_order_line_id=line.id,
+                delivery_note_line_id=None,
+                item_id=line.item_id,
+                description=line.description,
+                quantity=line.quantity,
+                uom_id=line.uom_id,
+                conversion_factor=line.conversion_factor,
+                unit_price=line.unit_price,
+                discount_amount=None,
+                discount_percentage=None,
+                tax_rate=line.tax_rate
+            )
+        ]
+
+        header_create = siHeaderCreate(
+            document_number=order.document_number,
+            customer_id=order.customer_id,
+            sales_order_id=order.id,
+            delivery_note_id=None,
+            invoice_date=datetime.now(timezone.utc),
+            currency_id=order.currency_id,
+            price_list_id=order.price_list_id,
+            payment_terms_id=order.payment_terms_id,
+            billing_address=order.billing_address,
+            status=siStatus.DRAFT.value,
+            tax_rate=order.tax_rate,
+            paid_amount = 0,
+            remarks = "Converted from Sales Order",
+            lines = lines
+        )
+        return siService.create_sales_invoice(db, header_create)

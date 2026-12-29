@@ -25,6 +25,13 @@ def get_delivery_note_by_document_number(db: Session, document_number: str):
     )
     return db.scalar(statement)
 
+def get_delivery_note_line_by_id(db: Session, line_id: int) -> DeliveryNoteLine:
+    statement = (
+        select(DeliveryNoteLine)
+        .where(DeliveryNoteLine.id == line_id)
+    )
+    return db.scalar(statement)
+
 def get_delivery_notes_by_customer_id(db: Session, customer_id: int):
     statement = (
         select(DeliveryNote)

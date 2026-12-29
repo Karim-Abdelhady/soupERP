@@ -5,6 +5,7 @@ from app.sales.sales_order.schemas import HeaderUpdate, HeaderCreate, HeaderResp
 from sqlalchemy.orm import Session
 from database.database import get_db
 from app.sales.delivery_note.schemas import HeaderResponse as dnHeaderResponse
+from app.sales.sales_invoices.schemas import HeaderResponse as siHeaderResponse
 
 router = APIRouter()
 
@@ -51,3 +52,7 @@ def update_sales_orders(order_id: int, update_order: HeaderUpdate, db: Session =
 @router.post("/salesorders/{order_id}/deliverynotes/draft/", response_model = dnHeaderResponse, tags = ["Sales Orders"])
 def create_delivery_note_from_order(order_id: int, db: Session = Depends(get_db)):
     return service.create_delivery_note_from_order(db, order_id)
+
+@router.post("/salesorders/{order_id}/salesinvoices/draft/", response_model = siHeaderResponse, tags = ["Sales Orders"])
+def create_sales_invoice_from_order(order_id: int, db: Session = Depends(get_db)):
+    return service.create_sales_invoice_from_order(db, order_id)

@@ -40,6 +40,7 @@ from app.sales.pricing_rules.router import router as PricingRulesRouter
 from app.sales.sales_quotation.router import router as SalesQuotationRouter
 from app.sales.sales_order.router import router as SalesOrderRouter
 from app.sales.delivery_note.router import router as DeliveryNoteRouter
+from app.sales.sales_invoices.router import router as SalesInvoiceRouter
 
 Base.metadata.create_all(bind=engine)
 app=FastAPI()
@@ -79,3 +80,4 @@ app.include_router(PricingRulesRouter)
 app.include_router(SalesQuotationRouter)
 app.include_router(SalesOrderRouter)
 app.include_router(DeliveryNoteRouter)
+app.include_router(SalesInvoiceRouter)
