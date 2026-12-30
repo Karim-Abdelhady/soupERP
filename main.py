@@ -41,6 +41,8 @@ from app.sales.sales_quotation.router import router as SalesQuotationRouter
 from app.sales.sales_order.router import router as SalesOrderRouter
 from app.sales.delivery_note.router import router as DeliveryNoteRouter
 from app.sales.sales_invoices.router import router as SalesInvoiceRouter
+from app.sales.returns.sales_return.router import router as SalesReturnRouter
+from app.sales.returns.credit_note.router import router as CreditNoteRouter
 
 Base.metadata.create_all(bind=engine)
 app=FastAPI()
@@ -81,3 +83,5 @@ app.include_router(SalesQuotationRouter)
 app.include_router(SalesOrderRouter)
 app.include_router(DeliveryNoteRouter)
 app.include_router(SalesInvoiceRouter)
+app.include_router(SalesReturnRouter)
+app.include_router(CreditNoteRouter)

@@ -17,6 +17,13 @@ def get_sales_invoice_by_id(db: Session, invoice_id: int):
     )
     return db.scalar(statement)
 
+def get_sales_invoice_line_by_id(db: Session, line_id: int):
+    statement = (
+        select(SalesInvoiceLine)
+        .where(SalesInvoiceLine.id == line_id)
+    )
+    return db.scalar(statement)
+
 def get_sales_invoice_by_document_number(db: Session, document_number: str):
     statement = (
         select(SalesInvoice)
