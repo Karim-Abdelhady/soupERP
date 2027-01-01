@@ -16,7 +16,7 @@ from datetime import datetime, timezone, timedelta
 from app.sales.sales_invoices.models import SalesInvoice
 from decimal import Decimal
 from app.sales.price_lists import repository as plRepository
-
+from app.sales.sales_pricing_history import repository as cptRepository
 
 def overdue_status(invoice: SalesInvoice ) -> bool:
     if invoice.status not in (Status.SUBMITTED.value, Status.PARTIALLY_PAID.value) or invoice.due_date is None:
@@ -201,22 +201,17 @@ def create_sales_invoice(db: Session, new_invoice: HeaderCreate):
             if so_line is not None and line.unit_price is not None and so_line.unit_price != line.unit_price:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Unit Price differs from the Sales Order unit price")
 
-        if line.unit_price is None:
-            if so_line is not None:
-                unit_price = so_line.unit_price
-            elif new_invoice.price_list_id is None:
-                unit_price = None
-            else:
-                item_price = plRepository.resolve_item_price(db, item_id=line.item_id, price_list_id=new_invoice.price_list_id, uom_id=line.uom_id, quantity=line.quantity, as_of=datetime.now(timezone.utc))
-                if item_price is None:
-                    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Item Price is not found")
-                if not item_price.is_active:
-                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Item Price ID is inactive")
-                if item_price.min_quantity > line.quantity:
-                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Quantity is less than the minimum quantity to sell")
+        cpt_price = cptRepository.resolve_unit_price_from_cip(db, customer_id=new_invoice.customer_id, item_id=line.item_id, currency_id=new_invoice.currency_id, uom_id=line.uom_id, min_quantity=line.quantity, as_of= new_invoice.order_date or datetime.now(timezone.utc))
+        if cpt_price is not None:
+            unit_price = cpt_price.unit_price
+        elif new_invoice.price_list_id is not None:
+            item_price = plRepository.resolve_item_price(db, item_id=line.item_id, price_list_id=new_invoice.price_list_id, uom_id=line.uom_id, quantity = line.quantity, as_of= new_invoice.order_date or datetime.now(timezone.utc))
+            if item_price is not None:
                 unit_price = item_price.price
-        else:
+        elif line.unit_price is not None:
             unit_price = line.unit_price
+        else:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "No unit price found in Customer Item Price, Price List, or line input")
 
         tax_rate = line.tax_rate if line.tax_rate is not None else new_invoice.tax_rate
         line_tax_rate = tax_rate if tax_rate is not None else Decimal("0")

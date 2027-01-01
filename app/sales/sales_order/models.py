@@ -12,7 +12,7 @@ class SalesOrder(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     document_number: Mapped[str] = mapped_column(unique=True, nullable=False)
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), nullable=False)
-    price_list_id: Mapped[int] = mapped_column(ForeignKey("pricelists.id"), nullable=False)
+    price_list_id: Mapped[int] = mapped_column(ForeignKey("pricelists.id"), nullable=True)
     sales_quotation_id: Mapped[int] = mapped_column(ForeignKey("salesquotations.id"), nullable=True)
     order_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), default = lambda: datetime.now(timezone.utc), nullable=False)
     delivery_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
