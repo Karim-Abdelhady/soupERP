@@ -6,6 +6,7 @@ from app.systemadministration.users import repository as userRepository
 from app.systemadministration.employees.schemas import EmployeeUpdate
 from app.systemadministration.employees.models import Employee
 from datetime import datetime, timezone
+from app.systemadministration.employees.enums import EmployeeClassification, EmployeeSite, EmployeeStatus, PayFrequently
 
 def get_employes(db: Session):
     employees = repository.get_employees(db)
@@ -25,6 +26,19 @@ def convert_user_to_employee(db: Session, user_id: int) -> User:
 
     user.user_type = UserType.EMPLOYEE
     user.updated_at = datetime.now(timezone.utc)
+    new_employee = Employee(
+        employee_id = user.id,
+        employee_status = EmployeeStatus.ACTIVE,
+        employee_classification = EmployeeClassification.FULLTIME,
+        employee_site = EmployeeSite.ONSITE,
+        position_title = " ",
+        department = " ",
+        pay_frequently = PayFrequently.MONTHLY
+    )
+    db.add(new_employee)
+    db.commit()
+    db.refresh(user)
+    db.refresh(new_employee)
     return repository.convert_user_to_employee(db, user)
 
 def update_employee(db: Session, user_id: int, updateEmployee: EmployeeUpdate):
