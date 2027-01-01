@@ -32,7 +32,7 @@ class HeaderResponse(BaseModel):
     id: int
     document_number: str
     customer_id: int
-    price_list_id: int
+    price_list_id: int | None = None
     sales_quotation_id: int | None = None
     order_date: datetime
     delivery_date: datetime
@@ -72,7 +72,7 @@ class LineCreate(BaseModel):
 class HeaderCreate(BaseModel):
     document_number: str
     customer_id: int
-    price_list_id: int
+    price_list_id: int | None = None
     sales_quotation_id: int | None = None
     order_date: datetime
     delivery_date: datetime

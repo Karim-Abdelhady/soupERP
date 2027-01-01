@@ -45,6 +45,7 @@ from app.sales.returns.sales_return.router import router as SalesReturnRouter
 from app.sales.returns.credit_note.router import router as CreditNoteRouter
 from app.payment_tracking.router import router as PaymentTrackingRouter
 from app.sales.sales_commissions.router import router as SalesCommissionRouter
+from app.sales.sales_pricing_history.router import router as SalesPricingHistoryRouter
 
 Base.metadata.create_all(bind=engine)
 app=FastAPI()
@@ -89,3 +90,4 @@ app.include_router(SalesReturnRouter)
 app.include_router(CreditNoteRouter)
 app.include_router(PaymentTrackingRouter)
 app.include_router(SalesCommissionRouter)
+app.include_router(SalesPricingHistoryRouter)

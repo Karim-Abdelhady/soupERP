@@ -22,6 +22,7 @@ from app.sales.sales_invoices.schemas import LineCreate as siLineCreate
 from app.sales.sales_invoices.schemas import HeaderCreate as siHeaderCreate
 from app.sales.sales_invoices.enums import Status as siStatus
 from app.sales.sales_invoices import service as siService
+from app.sales.sales_pricing_history import repository as cptRepository
 
 def get_sales_orders(db: Session):
     orders = repository.get_sales_orders(db)
@@ -68,11 +69,12 @@ def create_sales_order(db: Session, new_order: HeaderCreate):
     if customer is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Customer ID is not found")
 
-    price_list = plRepository.get_price_list_by_id(db, new_order.price_list_id)
-    if price_list is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Price List ID is not found")
-    if not price_list.is_active:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Price List ID is inactive")
+    if new_order.price_list_id is not None:
+        price_list = plRepository.get_price_list_by_id(db, new_order.price_list_id)
+        if price_list is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Price List ID is not found")
+        if not price_list.is_active:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Price List ID is inactive")
 
     current_date = datetime.now(timezone.utc).date()
     if new_order.sales_quotation_id is not None:
@@ -147,14 +149,18 @@ def create_sales_order(db: Session, new_order: HeaderCreate):
 
         if line.conversion_factor <= Decimal("0"):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Conversion Factor must be positive")
-
-        if line.unit_price is None:
+                    
+        cpt_price = cptRepository.resolve_unit_price_from_cip(db, customer_id=new_order.customer_id, item_id=line.item_id, currency_id=new_order.currency_id, uom_id=line.uom_id, min_quantity=line.quantity, as_of= new_order.order_date or datetime.now(timezone.utc))
+        if cpt_price is not None:
+            unit_price = cpt_price.unit_price
+        elif new_order.price_list_id is not None:
             item_price = plRepository.resolve_item_price(db, item_id=line.item_id, price_list_id=new_order.price_list_id, uom_id=line.uom_id, quantity = line.quantity, as_of= new_order.order_date or datetime.now(timezone.utc))
-            if item_price is None:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "Item Price ID is not found")
-            unit_price = item_price.price
-        else:
+            if item_price is not None:
+                unit_price = item_price.price
+        elif line.unit_price is not None:
             unit_price = line.unit_price
+        else:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail = "No unit price found in Customer Item Price, Price List, or line input")
 
         if sq_line is not None and unit_price != sq_line.unit_price:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail = "Unit Price differs from the Sales Quotation unit price")
