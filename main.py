@@ -51,6 +51,7 @@ from app.accounting.foundations.company.router import router as CompanyRouter
 from app.accounting.foundations.fiscal_year.router import router as FiscalYearRouter
 from app.accounting.foundations.accounting_periods.router import router as AccountingPeriodRouter
 from app.accounting.foundations.chart_of_accounts.router import router as COARouter
+from app.accounting.foundations.company_account_settings.router import router as CompanyAccountSettingRouter
 
 Base.metadata.create_all(bind=engine)
 app=FastAPI()
@@ -100,3 +101,4 @@ app.include_router(CompanyRouter)
 app.include_router(FiscalYearRouter)
 app.include_router(AccountingPeriodRouter)
 app.include_router(COARouter)
+app.include_router(CompanyAccountSettingRouter)
