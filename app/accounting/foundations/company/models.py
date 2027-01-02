@@ -20,3 +20,4 @@ class Company(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default = None, onupdate= lambda: datetime.now(timezone.utc), nullable=True)
 
     currency: Mapped["Currency"] = relationship("Currency") #type: ignore
+    fiscal_year: Mapped["FiscalYear"] = relationship("FiscalYear", back_populates="company") #type: ignore

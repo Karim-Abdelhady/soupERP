@@ -48,6 +48,7 @@ from app.sales.sales_commissions.router import router as SalesCommissionRouter
 from app.sales.sales_pricing_history.router import router as SalesPricingHistoryRouter
 # accounting
 from app.accounting.foundations.company.router import router as CompanyRouter
+from app.accounting.foundations.fiscal_year.router import router as FiscalYearRouter
 
 Base.metadata.create_all(bind=engine)
 app=FastAPI()
@@ -94,3 +95,4 @@ app.include_router(PaymentTrackingRouter)
 app.include_router(SalesCommissionRouter)
 app.include_router(SalesPricingHistoryRouter)
 app.include_router(CompanyRouter)
+app.include_router(FiscalYearRouter)
